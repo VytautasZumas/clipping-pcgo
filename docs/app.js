@@ -103,9 +103,10 @@ function gerarPDF(JsPDF, dia, res, brasao) {
   const corpo = blocos.length ? blocos.reduce((s, b) => s + b.h + 4, 0) : 40;
   // "Destaque do dia": resumo geral no topo (gerado pelo robô com IA, quando houver)
   let dest = null, dH = 0;
-  if (dia.destaque && res.length) {
+  const textoDest = dia.destaque || destaqueSimples(res);
+  if (textoDest && res.length) {
     med.setFont("helvetica", "bold"); med.setFontSize(11.5);
-    dest = med.splitTextToSize(pdfSafe(dia.destaque), CW - 2 * P);
+    dest = med.splitTextToSize(pdfSafe(textoDest), CW - 2 * P);
     dH = P + LH(S.meta) + 1 + LH(11.5) * dest.length + P - 3;
   }
   const H = CAB + 6 + (dest ? dH + 5 : 0) + corpo + 14;
@@ -176,6 +177,18 @@ function gerarPDF(JsPDF, dia, res, brasao) {
   return doc;
 }
 
+/* Destaque sem IA (reserva): conta os atos por assunto */
+function destaqueSimples(res) {
+  if (!res.length) return "";
+  const c = {}; res.forEach(r => (c[r.assunto] = (c[r.assunto] || 0) + 1));
+  const nomes = { "Aposentadoria/pensão": ["aposentadoria/pensão", "aposentadorias/pensões"], "Curso/capacitação": ["ato de curso/capacitação", "atos de curso/capacitação"],
+    "Nomeação/posse": ["nomeação/posse", "nomeações/posses"], "Exoneração": ["exoneração", "exonerações"], "Gratificação/função": ["ato de gratificação", "atos de gratificação"],
+    "Remoção/lotação": ["remoção/lotação", "remoções/lotações"], "Licitação/contrato": ["licitação/contrato", "licitações/contratos"], "Orçamento": ["ato de orçamento", "atos de orçamento"],
+    "Disciplinar": ["ato disciplinar", "atos disciplinares"], "Outros atos": ["outro ato", "outros atos"] };
+  const partes = Object.entries(c).sort((a, b) => b[1] - a[1]).map(([k, n]) => `${n} ${(nomes[k] || [k, k])[n > 1 ? 1 : 0]}`);
+  return "Hoje: " + (partes.length > 1 ? partes.slice(0, -1).join(", ") + " e " + partes.at(-1) : partes[0]) + ".";
+}
+
 function textoWhatsApp(dia, res) {
   const L = [`*Clipping DOE-GO · Polícia Civil*`, `_${extenso(dia.data)} · Edição nº ${dia.numero}_`, ""];
   if (!res.length) L.push("Nenhuma publicação relacionada encontrada.");
@@ -183,7 +196,7 @@ function textoWhatsApp(dia, res) {
   return L.join("\n");
 }
 
-if (typeof module !== "undefined") module.exports = { filtrar, gerarPDF, textoWhatsApp };
+if (typeof module !== "undefined") module.exports = { filtrar, gerarPDF, textoWhatsApp, destaqueSimples };
 
 /* ---------- Interface ---------- */
 if (typeof document !== "undefined") {
@@ -222,7 +235,7 @@ if (typeof document !== "undefined") {
     if (!dia) return;
     res = filtrar(dia, termos);
     $("sub").textContent = `Edição nº ${dia.numero} · ${extenso(dia.data)}`;
-    $("resumo").innerHTML = (dia.destaque && res.length ? `<div class="destaque"><span>Destaque do dia</span>${esc(dia.destaque)}</div>` : "") + esc(`${res.length} publicação(ões) entre ${dia.atos.length} atos da edição.`);
+    $("resumo").innerHTML = (res.length ? `<div class="destaque"><span>Destaque do dia</span>${esc(dia.destaque || destaqueSimples(res))}</div>` : "") + esc(`${res.length} publicação(ões) entre ${dia.atos.length} atos da edição.`);
     $("lista").innerHTML = res.length ? res.map(r => `<article class="card">
       <div class="org"><span class="tag">${esc(r.assunto)}</span>${esc(r.orgao)}${r.pag ? " · pág. " + esc(r.pag) : ""}${r.sup ? " · Suplemento" : ""}</div>
       <div class="ato">${esc(r.ato)}</div>

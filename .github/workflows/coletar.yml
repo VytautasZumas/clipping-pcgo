@@ -33,14 +33,21 @@ jobs:
       - run: pip install -r requirements.txt
       - name: Coletar edição
         run: python robo/coletar.py ${{ github.event.inputs.data }}
-      - name: Resumir com Gemini (se a chave estiver configurada)
-        env:
-          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-          GEMINI_MODEL: ${{ vars.GEMINI_MODEL }}
-        run: python robo/resumir.py
-      - name: Salvar dados
+      - name: Salvar dados coletados (antes da IA)
         run: |
           git config user.name "clipping-bot"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add docs/dados
           git diff --cached --quiet || git commit -m "Dados do DOE-GO $(date -u +%F)" && git push
+      - name: Resumir com Gemini (se a chave estiver configurada)
+        continue-on-error: true   # se a IA falhar, o clipping segue sem resumo
+        timeout-minutes: 8
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GEMINI_MODEL: ${{ vars.GEMINI_MODEL }}
+        run: python robo/resumir.py
+      - name: Salvar resumos
+        if: always()
+        run: |
+          git add docs/dados
+          git diff --cached --quiet || git commit -m "Resumos IA $(date -u +%F)" && git push
