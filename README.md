@@ -22,7 +22,7 @@ Em **Actions → Coletar Diário Oficial → Run workflow**. Também é possíve
 Localmente:
 
 ```bash
-pip install -r requirements.txt
+pip install -r robo/requirements.txt
 python robo/coletar.py 2026-12-11
 cd docs && python -m http.server   # abre em http://localhost:8000
 ```
