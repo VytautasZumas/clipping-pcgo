@@ -120,7 +120,7 @@ function gerarPDF(JsPDF, dia, res, brasao) {
   if (brasao) { doc.addImage(brasao, "PNG", M, 7, 21, 27.8); X = M + 25; }
   doc.setTextColor(255, 255, 255);
   doc.setFont("helvetica", "normal"); doc.setFontSize(7.5); doc.text("CLIPPING · DIÁRIO OFICIAL DE GOIÁS", X, 12);
-  doc.setFont("helvetica", "bold"); doc.setFontSize(16); doc.text(["Polícia Civil", "de Goiás"], X, 19.5);
+  doc.setFont("helvetica", "bold"); doc.setFontSize(16); doc.text(["Polícia Civil do", "Estado de Goiás"], X, 19.5);
   doc.setFont("helvetica", "normal"); doc.setFontSize(9.5);
   doc.text(`${br(dia.data)}  ·  Edição nº ${dia.numero}`, X, 34);
   const badge = res.length ? `${res.length} publicação(ões)` : "Nada encontrado";
