@@ -84,7 +84,7 @@ def atualizar_indice():
         os.remove(os.path.join(DADOS, d + ".json"))
     datas = [d for d in datas if d >= limite]
     with open(os.path.join(DADOS, "indice.json"), "w", encoding="utf-8") as f:
-        json.dump({"datas": datas, "atualizado": dt.datetime.now(dt.timezone.utc).isoformat(timespec="minutes")}, f)
+        json.dump({"datas": datas}, f)
 
 
 def main(argv):
