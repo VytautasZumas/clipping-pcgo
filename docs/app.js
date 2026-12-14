@@ -76,64 +76,80 @@ function pdfSafe(s) { // fontes padrão do PDF só têm Latin-1
           .replace(/[^\x00-\xff]/g, "");
 }
 
+/* PDF pensado para celular: página estreita e contínua (uma só página longa), letras grandes */
 function gerarPDF(JsPDF, dia, res, brasao) {
-  const doc = new JsPDF({ unit: "mm", format: "a4" });
-  const W = 210, H = 297, M = 15, CW = W - 2 * M;
-  const AZ = [11, 61, 145], PRETO = [10, 10, 10], OURO = [191, 163, 90], CINZA = [93, 102, 115], LINHA = [227, 230, 234];
-  let pag = 1;
-  const rodape = () => {
-    doc.setFont("helvetica", "normal"); doc.setFontSize(7); doc.setTextColor(...CINZA);
-    doc.text("Gerado automaticamente a partir de diariooficial.abc.go.gov.br. Confira sempre o texto oficial.", M, H - 9);
-    doc.text(`pág. ${pag}`, W - M, H - 9, { align: "right" });
-  };
+  const W = 90, M = 5, P = 4.5, CW = W - 2 * M, TW = CW - 2 * P - 1.5;
+  const OURO = [191, 163, 90], PRETO = [10, 10, 10], AZ = [11, 61, 145], CINZA = [93, 102, 115], LINHA = [222, 225, 230], FUNDO = [244, 245, 247];
+  const LH = pt => pt * 0.3528 * 1.28; // altura de linha em mm
+  const S = { meta: 8.5, tit: 12.5, tre: 10.5, btn: 10.5 };
+  const CAB = 46;
+
+  // 1ª passada: mede tudo para saber a altura total da página
+  const med = new JsPDF({ unit: "mm", format: [W, 300] });
+  const blocos = res.map((r, i) => {
+    med.setFont("helvetica", "bold"); med.setFontSize(S.meta);
+    const tag = pdfSafe(r.assunto);
+    med.setFont("helvetica", "normal");
+    const meta = med.splitTextToSize(pdfSafe(`${r.orgao}${r.pag ? " · pág. " + r.pag : ""}${r.sup ? " · Suplemento" : ""}`), TW);
+    med.setFont("helvetica", "bold"); med.setFontSize(S.tit);
+    const tit = med.splitTextToSize(pdfSafe(`${i + 1}. ${r.ato}`), TW);
+    med.setFont("helvetica", "normal"); med.setFontSize(S.tre);
+    let tr = pdfSafe(r.trecho); if (tr.length > 230) tr = tr.slice(0, tr.lastIndexOf(" ", 230)) + " ...";
+    const tre = med.splitTextToSize(tr, TW);
+    const h = P + LH(S.meta) * (1 + meta.length) + 1.5 + LH(S.tit) * tit.length + 1.5 + LH(S.tre) * tre.length + 2 + 10 + P;
+    return { r, tag, meta, tit, tre, h };
+  });
+  const corpo = blocos.length ? blocos.reduce((s, b) => s + b.h + 4, 0) : 40;
+  const H = CAB + 6 + corpo + 14;
+
+  const doc = new JsPDF({ unit: "mm", format: [W, H] });
+  doc.setFillColor(...FUNDO); doc.rect(0, 0, W, H, "F");
   // cabeçalho
-  doc.setFillColor(...PRETO); doc.rect(0, 0, W, 44, "F");
-  doc.setFillColor(...OURO); doc.rect(0, 44, W, 1.2, "F");
+  doc.setFillColor(...PRETO); doc.rect(0, 0, W, CAB, "F");
+  doc.setFillColor(...OURO); doc.rect(0, CAB, W, 1.2, "F");
   let X = M;
-  if (brasao) { doc.addImage(brasao, "PNG", M, 7, 23, 30.4); X = M + 29; }
+  if (brasao) { doc.addImage(brasao, "PNG", M, 7, 21, 27.8); X = M + 25; }
   doc.setTextColor(255, 255, 255);
-  doc.setFont("helvetica", "normal"); doc.setFontSize(8); doc.text("CLIPPING · DIÁRIO OFICIAL DO ESTADO DE GOIÁS", X, 13);
-  doc.setFont("helvetica", "bold"); doc.setFontSize(22); doc.text("Polícia Civil de Goiás", X, 24);
-  doc.setFont("helvetica", "normal"); doc.setFontSize(10.5); doc.text(`Edição nº ${dia.numero}  ·  ${extenso(dia.data)}`, X, 31);
+  doc.setFont("helvetica", "normal"); doc.setFontSize(7.5); doc.text("CLIPPING · DIÁRIO OFICIAL DE GOIÁS", X, 12);
+  doc.setFont("helvetica", "bold"); doc.setFontSize(16); doc.text(["Polícia Civil", "de Goiás"], X, 19.5);
+  doc.setFont("helvetica", "normal"); doc.setFontSize(9.5);
+  doc.text(`${br(dia.data)}  ·  Edição nº ${dia.numero}`, X, 34);
   const badge = res.length ? `${res.length} publicação(ões)` : "Nada encontrado";
   doc.setFont("helvetica", "bold"); doc.setFontSize(9);
-  const bw = doc.getTextWidth(badge) + 8;
-  doc.setFillColor(...OURO); doc.roundedRect(X, 35.5, bw, 6, 3, 3, "F");
-  doc.setTextColor(17, 17, 17); doc.text(badge, X + 4, 39.6);
-  rodape();
-  let y = 52;
-  if (!res.length) {
+  const bw = doc.getTextWidth(badge) + 7;
+  doc.setFillColor(...OURO); doc.roundedRect(X, 36.8, bw, 5.6, 2.8, 2.8, "F");
+  doc.setTextColor(17, 17, 17); doc.text(badge, X + 3.5, 40.7);
+
+  let y = CAB + 6;
+  if (!blocos.length) {
     doc.setFont("helvetica", "normal"); doc.setFontSize(11); doc.setTextColor(...CINZA);
-    doc.text("Nenhuma publicação relacionada aos termos de busca nesta edição.", W / 2, 80, { align: "center" });
+    doc.text(doc.splitTextToSize("Nenhuma publicação relacionada aos termos de busca nesta edição.", CW), W / 2, y + 14, { align: "center" });
   }
-  res.forEach((r, i) => {
-    doc.setFont("helvetica", "bold"); doc.setFontSize(10.5);
-    const tit = doc.splitTextToSize(pdfSafe(`${i + 1}. ${r.ato}`), CW - 14);
-    doc.setFont("helvetica", "normal"); doc.setFontSize(8.3);
-    let tr = pdfSafe(r.trecho); if (tr.length > 300) tr = tr.slice(0, tr.lastIndexOf(" ", 300)) + " ...";
-    const tre = doc.splitTextToSize(tr, CW - 14);
-    const h = 16 + tit.length * 4.8 + tre.length * 3.8;
-    if (y + h > H - 16) { doc.addPage(); pag++; rodape(); y = 16; }
-    doc.setDrawColor(...LINHA); doc.setLineWidth(0.25); doc.setFillColor(255, 255, 255);
-    doc.rect(M, y, CW, h, "FD");
-    doc.setFillColor(...OURO); doc.rect(M, y, 1.2, h, "F");
-    let yy = y + 6;
-    doc.setFont("helvetica", "bold"); doc.setFontSize(7.5); doc.setTextColor(...AZ);
-    doc.text(pdfSafe(r.assunto), M + 7, yy);
-    const tw = doc.getTextWidth(pdfSafe(r.assunto));
+  for (const b of blocos) {
+    doc.setDrawColor(...LINHA); doc.setLineWidth(0.3); doc.setFillColor(255, 255, 255);
+    doc.roundedRect(M, y, CW, b.h, 2.5, 2.5, "FD");
+    doc.setFillColor(...OURO); doc.rect(M, y + 2, 1.5, b.h - 4, "F");
+    const x = M + P + 1.5;
+    let yy = y + P + LH(S.meta) * 0.8;
+    doc.setFont("helvetica", "bold"); doc.setFontSize(S.meta); doc.setTextColor(...AZ);
+    doc.text(b.tag, x, yy); yy += LH(S.meta);
     doc.setFont("helvetica", "normal"); doc.setTextColor(...CINZA);
-    const meta = `  ·  ${r.orgao}${r.pag ? " · pág. " + r.pag : ""}${r.sup ? " · Suplemento" : ""}`;
-    doc.text(doc.splitTextToSize(pdfSafe(meta), CW - 14 - tw)[0], M + 7 + tw, yy);
-    yy += 5.5;
-    doc.setFont("helvetica", "bold"); doc.setFontSize(10.5); doc.setTextColor(27, 31, 36);
-    doc.text(tit, M + 7, yy); yy += tit.length * 4.8;
-    doc.setFont("helvetica", "normal"); doc.setFontSize(8.3); doc.setTextColor(48, 54, 61);
-    doc.text(tre, M + 7, yy); yy += tre.length * 3.8 + 2;
-    doc.setFont("helvetica", "bold"); doc.setTextColor(...AZ);
-    doc.textWithLink("Abrir publicação oficial >", M + 7, yy, { url: r.link });
-    doc.setDrawColor(...AZ); doc.line(M + 7, yy + 0.7, M + 7 + doc.getTextWidth("Abrir publicação oficial >"), yy + 0.7);
-    y += h + 4;
-  });
+    doc.text(b.meta, x, yy); yy += LH(S.meta) * b.meta.length + 1.5;
+    doc.setFont("helvetica", "bold"); doc.setFontSize(S.tit); doc.setTextColor(17, 17, 17);
+    yy += LH(S.tit) * 0.15;
+    doc.text(b.tit, x, yy); yy += LH(S.tit) * b.tit.length + 1.5;
+    doc.setFont("helvetica", "normal"); doc.setFontSize(S.tre); doc.setTextColor(48, 54, 61);
+    doc.text(b.tre, x, yy); yy += LH(S.tre) * (b.tre.length - 1) + 3;
+    // botão grande e tocável
+    const bx = x, by = yy, bW = CW - 2 * P - 1.5, bH = 9;
+    doc.setFillColor(...PRETO); doc.roundedRect(bx, by, bW, bH, 2, 2, "F");
+    doc.setFont("helvetica", "bold"); doc.setFontSize(S.btn); doc.setTextColor(...OURO);
+    doc.text("Abrir publicação oficial  >", bx + bW / 2, by + 5.9, { align: "center" });
+    doc.link(bx, by, bW, bH, { url: b.r.link });
+    y += b.h + 4;
+  }
+  doc.setFont("helvetica", "normal"); doc.setFontSize(7); doc.setTextColor(...CINZA);
+  doc.text(doc.splitTextToSize("Gerado automaticamente a partir de diariooficial.abc.go.gov.br. Confira sempre o texto oficial.", CW), W / 2, H - 9, { align: "center" });
   doc.setProperties({ title: `Clipping DOE-GO · Polícia Civil · ${br(dia.data)}` });
   return doc;
 }
