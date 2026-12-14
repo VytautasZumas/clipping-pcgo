@@ -61,7 +61,8 @@ function filtrar(dia, termos) {
     res.push({
       ato: tituloAto(a), assunto: assunto(a), orgao: orgao(a.cam), pag: a.pag, sup: a.sup,
       trecho, termos: achados,
-      link: `${BASE}/portal/visualizacoes/html/${a.ed}/#e:${a.ed}/#m:${a.id}`,
+      link: `${BASE}/apifront/portal/edicoes/imprimir_materia/${a.id}/${a.ed}`,
+      linkEdicao: `${BASE}/portal/visualizacoes/html/${a.ed}/#e:${a.ed}/#m:${a.id}`,
       daPC: norm(a.cam.join(" ")).includes("policia civil"),
     });
   }
@@ -176,7 +177,7 @@ if (typeof document !== "undefined") {
       <div class="org"><span class="tag">${esc(r.assunto)}</span>${esc(r.orgao)}${r.pag ? " · pág. " + esc(r.pag) : ""}${r.sup ? " · Suplemento" : ""}</div>
       <div class="ato">${esc(r.ato)}</div>
       <p class="trecho">${destacar(r.trecho)}</p>
-      <a href="${esc(r.link)}" target="_blank" rel="noopener">Abrir publicação oficial ↗</a></article>`).join("")
+      <a href="${esc(r.link)}" target="_blank" rel="noopener">Abrir publicação oficial ↗</a> <a class="sec" href="${esc(r.linkEdicao)}" target="_blank" rel="noopener">ver na edição</a></article>`).join("")
       : `<div class="vazio">Nenhuma publicação com esses termos nesta edição.</div>`;
   }
 
