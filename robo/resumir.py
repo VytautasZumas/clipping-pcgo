@@ -51,11 +51,18 @@ def relevante(a):
     return any(t in alvo for t in TN)
 
 
-def chamar(lote):
-    partes = [f"### ATO id={a['id']}\nÓrgão: {' > '.join(a['cam'])}\n{a['txt'][:MAX_CHARS]}" for a in lote]
+INSTRUCAO_DESTAQUE = (
+    "Você recebe os resumos dos atos do Diário Oficial de Goiás de um dia, todos ligados à Polícia Civil. "
+    "Escreva o DESTAQUE DO DIA: uma ou duas frases curtas (máximo 240 caracteres) começando com 'Hoje:', "
+    "agrupando e contando os atos por tipo (ex.: aposentadorias, nomeações, portarias da DGPC). "
+    "Use só o que está nos resumos. Responda apenas com JSON: {\"destaque\": \"...\"}."
+)
+
+
+def gemini(instrucao, texto):
     corpo = {
-        "systemInstruction": {"parts": [{"text": INSTRUCAO}]},
-        "contents": [{"role": "user", "parts": [{"text": "\n\n".join(partes)}]}],
+        "systemInstruction": {"parts": [{"text": instrucao}]},
+        "contents": [{"role": "user", "parts": [{"text": texto}]}],
         "generationConfig": {"temperature": 0.1, "responseMimeType": "application/json"},
     }
     url = f"https://generativelanguage.googleapis.com/v1beta/models/{MODELO}:generateContent"
@@ -65,9 +72,13 @@ def chamar(lote):
             time.sleep(20 * (tentativa + 1))
             continue
         r.raise_for_status()
-        texto = r.json()["candidates"][0]["content"]["parts"][0]["text"]
-        return json.loads(texto)
+        return json.loads(r.json()["candidates"][0]["content"]["parts"][0]["text"])
     r.raise_for_status()
+
+
+def chamar(lote):
+    partes = [f"### ATO id={a['id']}\nÓrgão: {' > '.join(a['cam'])}\n{a['txt'][:MAX_CHARS]}" for a in lote]
+    return gemini(INSTRUCAO, "\n\n".join(partes))
 
 
 def resumir_dia(caminho):
@@ -94,6 +105,24 @@ def resumir_dia(caminho):
     return feitos
 
 
+def destacar_dia(caminho):
+    dia = json.load(open(caminho, encoding="utf-8"))
+    resumos = [a["resumo"] for a in dia["atos"] if a.get("resumo")]
+    if not resumos or dia.get("destaque_n") == len(resumos):
+        return False
+    try:
+        d = gemini(INSTRUCAO_DESTAQUE, "\n".join(f"- {r}" for r in resumos)).get("destaque", "")
+    except Exception as e:
+        print("  falha no destaque:", str(e)[:200])
+        return False
+    if not d.strip():
+        return False
+    dia["destaque"], dia["destaque_n"] = re.sub(r"\s+", " ", d).strip()[:320], len(resumos)
+    with open(caminho, "w", encoding="utf-8") as f:
+        json.dump(dia, f, ensure_ascii=False, separators=(",", ":"))
+    return True
+
+
 def main(argv):
     if not CHAVE:
         print("GEMINI_API_KEY não configurada: resumos desativados.")
@@ -104,6 +133,8 @@ def main(argv):
         n = resumir_dia(os.path.join(DADOS, f))
         if n:
             print(f[:10], f"{n} resumo(s) gerado(s) com {MODELO}")
+        if destacar_dia(os.path.join(DADOS, f)):
+            print(f[:10], "destaque do dia gerado")
 
 
 if __name__ == "__main__":

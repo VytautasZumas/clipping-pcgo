@@ -101,7 +101,14 @@ function gerarPDF(JsPDF, dia, res, brasao) {
     return { r, tag, meta, tit, tre, h, rot };
   });
   const corpo = blocos.length ? blocos.reduce((s, b) => s + b.h + 4, 0) : 40;
-  const H = CAB + 6 + corpo + 14;
+  // "Destaque do dia": resumo geral no topo (gerado pelo robô com IA, quando houver)
+  let dest = null, dH = 0;
+  if (dia.destaque && res.length) {
+    med.setFont("helvetica", "bold"); med.setFontSize(11.5);
+    dest = med.splitTextToSize(pdfSafe(dia.destaque), CW - 2 * P);
+    dH = P + LH(S.meta) + 1 + LH(11.5) * dest.length + P - 3;
+  }
+  const H = CAB + 6 + (dest ? dH + 5 : 0) + corpo + 14;
 
   const doc = new JsPDF({ unit: "mm", format: [W, H] });
   doc.setFillColor(...FUNDO); doc.rect(0, 0, W, H, "F");
@@ -122,6 +129,16 @@ function gerarPDF(JsPDF, dia, res, brasao) {
   doc.setTextColor(17, 17, 17); doc.text(badge, X + 3.5, 40.7);
 
   let y = CAB + 6;
+  if (dest) {
+    doc.setFillColor(255, 248, 225); doc.setDrawColor(...OURO); doc.setLineWidth(0.5);
+    doc.roundedRect(M, y, CW, dH, 2.5, 2.5, "FD");
+    let yy = y + P + LH(S.meta) * 0.8;
+    doc.setFont("helvetica", "bold"); doc.setFontSize(S.meta); doc.setTextColor(150, 120, 40);
+    doc.text("DESTAQUE DO DIA", M + P, yy); yy += LH(S.meta) + 1;
+    doc.setFontSize(11.5); doc.setTextColor(17, 17, 17);
+    doc.text(dest, M + P, yy);
+    y += dH + 5;
+  }
   if (!blocos.length) {
     doc.setFont("helvetica", "normal"); doc.setFontSize(11); doc.setTextColor(...CINZA);
     doc.text(doc.splitTextToSize("Nenhuma publicação relacionada aos termos de busca nesta edição.", CW), W / 2, y + 14, { align: "center" });
@@ -205,7 +222,7 @@ if (typeof document !== "undefined") {
     if (!dia) return;
     res = filtrar(dia, termos);
     $("sub").textContent = `Edição nº ${dia.numero} · ${extenso(dia.data)}`;
-    $("resumo").textContent = `${res.length} publicação(ões) entre ${dia.atos.length} atos da edição.`;
+    $("resumo").innerHTML = (dia.destaque && res.length ? `<div class="destaque"><span>Destaque do dia</span>${esc(dia.destaque)}</div>` : "") + esc(`${res.length} publicação(ões) entre ${dia.atos.length} atos da edição.`);
     $("lista").innerHTML = res.length ? res.map(r => `<article class="card">
       <div class="org"><span class="tag">${esc(r.assunto)}</span>${esc(r.orgao)}${r.pag ? " · pág. " + esc(r.pag) : ""}${r.sup ? " · Suplemento" : ""}</div>
       <div class="ato">${esc(r.ato)}</div>
