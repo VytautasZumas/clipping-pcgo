@@ -33,6 +33,11 @@ jobs:
       - run: pip install -r requirements.txt
       - name: Coletar edição
         run: python robo/coletar.py ${{ github.event.inputs.data }}
+      - name: Resumir com Gemini (se a chave estiver configurada)
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GEMINI_MODEL: ${{ vars.GEMINI_MODEL }}
+        run: python robo/resumir.py
       - name: Salvar dados
         run: |
           git config user.name "clipping-bot"

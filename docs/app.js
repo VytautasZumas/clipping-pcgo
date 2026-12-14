@@ -60,7 +60,7 @@ function filtrar(dia, termos) {
     const trecho = (ini > 0 ? "… " : "") + plano.slice(ini, fim).trim() + (fim < plano.length ? " …" : "");
     res.push({
       ato: tituloAto(a), assunto: assunto(a), orgao: orgao(a.cam), pag: a.pag, sup: a.sup,
-      trecho, termos: achados,
+      trecho, resumo: a.resumo || "", termos: achados,
       link: `${BASE}/apifront/portal/edicoes/imprimir_materia/${a.id}/${a.ed}`,
       linkEdicao: `${BASE}/portal/visualizacoes/html/${a.ed}/#e:${a.ed}/#m:${a.id}`,
       daPC: norm(a.cam.join(" ")).includes("policia civil"),
@@ -94,10 +94,11 @@ function gerarPDF(JsPDF, dia, res, brasao) {
     med.setFont("helvetica", "bold"); med.setFontSize(S.tit);
     const tit = med.splitTextToSize(pdfSafe(`${i + 1}. ${r.ato}`), TW);
     med.setFont("helvetica", "normal"); med.setFontSize(S.tre);
-    let tr = pdfSafe(r.trecho); if (tr.length > 230) tr = tr.slice(0, tr.lastIndexOf(" ", 230)) + " ...";
+    let tr = pdfSafe(r.resumo || r.trecho); if (tr.length > 230) tr = tr.slice(0, tr.lastIndexOf(" ", 230)) + " ...";
     const tre = med.splitTextToSize(tr, TW);
-    const h = P + LH(S.meta) * (1 + meta.length) + 1.5 + LH(S.tit) * tit.length + 1.5 + LH(S.tre) * tre.length + 2 + 10 + P;
-    return { r, tag, meta, tit, tre, h };
+    const rot = r.resumo ? 1 : 0; // linha "Resumo automático"
+    const h = P + LH(S.meta) * (1 + meta.length) + 1.5 + LH(S.tit) * tit.length + 1.5 + LH(S.tre) * tre.length + 2 + 10 + P + rot * LH(S.meta);
+    return { r, tag, meta, tit, tre, h, rot };
   });
   const corpo = blocos.length ? blocos.reduce((s, b) => s + b.h + 4, 0) : 40;
   const H = CAB + 6 + corpo + 14;
@@ -138,6 +139,10 @@ function gerarPDF(JsPDF, dia, res, brasao) {
     doc.setFont("helvetica", "bold"); doc.setFontSize(S.tit); doc.setTextColor(17, 17, 17);
     yy += LH(S.tit) * 0.15;
     doc.text(b.tit, x, yy); yy += LH(S.tit) * b.tit.length + 1.5;
+    if (b.rot) {
+      doc.setFont("helvetica", "bold"); doc.setFontSize(S.meta); doc.setTextColor(150, 120, 40);
+      doc.text("RESUMO AUTOMÁTICO", x, yy); yy += LH(S.meta) + 0.6;
+    }
     doc.setFont("helvetica", "normal"); doc.setFontSize(S.tre); doc.setTextColor(48, 54, 61);
     doc.text(b.tre, x, yy); yy += LH(S.tre) * (b.tre.length - 1) + 3;
     // botão grande e tocável
@@ -204,6 +209,7 @@ if (typeof document !== "undefined") {
     $("lista").innerHTML = res.length ? res.map(r => `<article class="card">
       <div class="org"><span class="tag">${esc(r.assunto)}</span>${esc(r.orgao)}${r.pag ? " · pág. " + esc(r.pag) : ""}${r.sup ? " · Suplemento" : ""}</div>
       <div class="ato">${esc(r.ato)}</div>
+      ${r.resumo ? `<p class="resumo-ia"><span>Resumo automático</span>${esc(r.resumo)}</p>` : ""}
       <p class="trecho">${destacar(r.trecho)}</p>
       <a href="${esc(r.link)}" target="_blank" rel="noopener">Abrir publicação oficial ↗</a> <a class="sec" href="${esc(r.linkEdicao)}" target="_blank" rel="noopener">ver na edição</a></article>`).join("")
       : `<div class="vazio">Nenhuma publicação com esses termos nesta edição.</div>`;
