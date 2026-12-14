@@ -76,10 +76,10 @@ function pdfSafe(s) { // fontes padrão do PDF só têm Latin-1
           .replace(/[^\x00-\xff]/g, "");
 }
 
-function gerarPDF(JsPDF, dia, res) {
+function gerarPDF(JsPDF, dia, res, brasao) {
   const doc = new JsPDF({ unit: "mm", format: "a4" });
   const W = 210, H = 297, M = 15, CW = W - 2 * M;
-  const AZ = [11, 61, 145], AZE = [6, 36, 90], OURO = [200, 161, 58], CINZA = [93, 102, 115], LINHA = [227, 230, 234];
+  const AZ = [11, 61, 145], PRETO = [10, 10, 10], OURO = [191, 163, 90], CINZA = [93, 102, 115], LINHA = [227, 230, 234];
   let pag = 1;
   const rodape = () => {
     doc.setFont("helvetica", "normal"); doc.setFontSize(7); doc.setTextColor(...CINZA);
@@ -87,17 +87,19 @@ function gerarPDF(JsPDF, dia, res) {
     doc.text(`pág. ${pag}`, W - M, H - 9, { align: "right" });
   };
   // cabeçalho
-  doc.setFillColor(...AZE); doc.rect(0, 0, W, 44, "F");
-  doc.setFillColor(...AZ); doc.rect(0, 0, W * 0.62, 44, "F");
+  doc.setFillColor(...PRETO); doc.rect(0, 0, W, 44, "F");
+  doc.setFillColor(...OURO); doc.rect(0, 44, W, 1.2, "F");
+  let X = M;
+  if (brasao) { doc.addImage(brasao, "PNG", M, 7, 23, 30.4); X = M + 29; }
   doc.setTextColor(255, 255, 255);
-  doc.setFont("helvetica", "normal"); doc.setFontSize(8); doc.text("CLIPPING · DIÁRIO OFICIAL DO ESTADO DE GOIÁS", M, 13);
-  doc.setFont("helvetica", "bold"); doc.setFontSize(22); doc.text("Polícia Civil de Goiás", M, 24);
-  doc.setFont("helvetica", "normal"); doc.setFontSize(10.5); doc.text(`Edição nº ${dia.numero}  ·  ${extenso(dia.data)}`, M, 31);
+  doc.setFont("helvetica", "normal"); doc.setFontSize(8); doc.text("CLIPPING · DIÁRIO OFICIAL DO ESTADO DE GOIÁS", X, 13);
+  doc.setFont("helvetica", "bold"); doc.setFontSize(22); doc.text("Polícia Civil de Goiás", X, 24);
+  doc.setFont("helvetica", "normal"); doc.setFontSize(10.5); doc.text(`Edição nº ${dia.numero}  ·  ${extenso(dia.data)}`, X, 31);
   const badge = res.length ? `${res.length} publicação(ões)` : "Nada encontrado";
   doc.setFont("helvetica", "bold"); doc.setFontSize(9);
   const bw = doc.getTextWidth(badge) + 8;
-  doc.setFillColor(...OURO); doc.roundedRect(M, 35.5, bw, 6, 3, 3, "F");
-  doc.setTextColor(27, 31, 36); doc.text(badge, M + 4, 39.6);
+  doc.setFillColor(...OURO); doc.roundedRect(X, 35.5, bw, 6, 3, 3, "F");
+  doc.setTextColor(17, 17, 17); doc.text(badge, X + 4, 39.6);
   rodape();
   let y = 52;
   if (!res.length) {
@@ -162,6 +164,16 @@ if (typeof document !== "undefined") {
     return out + h.slice(last);
   }
 
+  let _brasao = null;
+  async function brasaoDataURL() {
+    if (_brasao) return _brasao;
+    try {
+      const b = await (await fetch("brasao.png")).blob();
+      _brasao = await new Promise(ok => { const r = new FileReader(); r.onload = () => ok(r.result); r.readAsDataURL(b); });
+    } catch (e) { _brasao = null; }
+    return _brasao;
+  }
+
   function chips() {
     $("nterm").textContent = termos.length;
     $("chips").innerHTML = termos.map((t, i) => `<span class="chip">${esc(t)}<button type="button" data-i="${i}" aria-label="Remover ${esc(t)}">×</button></span>`).join("");
@@ -202,7 +214,7 @@ if (typeof document !== "undefined") {
 
   $("pdf").addEventListener("click", async () => {
     if (!dia) return;
-    const doc = gerarPDF(window.jspdf.jsPDF, dia, res);
+    const doc = gerarPDF(window.jspdf.jsPDF, dia, res, await brasaoDataURL());
     const nome = `clipping-pcgo-${dia.data}.pdf`;
     const arquivo = new File([doc.output("blob")], nome, { type: "application/pdf" });
     if (navigator.canShare && navigator.canShare({ files: [arquivo] }) && matchMedia("(pointer:coarse)").matches) {
