@@ -46,6 +46,8 @@ mark{background:#ffe58a;color:#1b1f24;border-radius:3px;padding:0 2px}
 .card a.sec{color:var(--mute);font-weight:400;margin-left:12px}
 .vazio{text-align:center;color:var(--mute);padding:36px 10px}
 footer{text-align:center;color:var(--mute);font-size:12px;padding:0 14px 30px}
+footer p{margin:6px 0}
+.robo{display:inline-flex;align-items:center;min-height:44px;padding:0 16px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);font-size:15px;font-weight:600;text-decoration:none}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 </head>
@@ -77,7 +79,11 @@ footer{text-align:center;color:var(--mute);font-size:12px;padding:0 14px 30px}
   <div class="resumo" id="resumo"></div>
   <div id="lista"></div>
 </main>
-<footer>Dados coletados automaticamente de diariooficial.abc.go.gov.br. Confira sempre o texto oficial.</footer>
+<footer>
+  <p><a class="robo" href="https://github.com/VytautasZumas/clipping-pcgo/actions/workflows/coletar.yml" target="_blank" rel="noopener">Atualizar agora (acionar o robô)</a></p>
+  <p>No GitHub, toque em "Run workflow" e depois no botão verde. Em uns 3 minutos, recarregue esta página.</p>
+  <p>Dados coletados automaticamente de diariooficial.abc.go.gov.br. Confira sempre o texto oficial.</p>
+</footer>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 <script src="app.js?v=20261214c"></script>
