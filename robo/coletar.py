@@ -90,7 +90,8 @@ def atualizar_indice():
 def main(argv):
     hoje = dt.datetime.now(dt.timezone(dt.timedelta(hours=-3))).date()
     if not argv:
-        datas = [hoje]
+        # confere também os 3 dias anteriores: suplementos às vezes saem tarde da noite
+        datas = [hoje - dt.timedelta(days=i) for i in range(3, -1, -1)]
     elif len(argv) == 1:
         datas = [dt.date.fromisoformat(argv[0])]
     else:
