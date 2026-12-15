@@ -2,11 +2,14 @@ name: Coletar Diário Oficial
 
 on:
   schedule:
-    # horários em UTC (Brasília = UTC-3): 7h30, 8h, 9h e 18h (suplementos)
-    - cron: "30 10 * * *"
-    - cron: "0 11 * * *"
-    - cron: "0 12 * * *"
-    - cron: "0 21 * * *"
+    # horários em UTC (Goiânia = UTC-3). Minutos "quebrados" para fugir do congestionamento
+    # do GitHub nas horas cheias.
+    # 7h02, 7h17, 7h32, 7h47, 8h02, 8h17, 8h32 (a cada 15 min até o clipping sair)
+    - cron: "2,17,32,47 10 * * *"
+    - cron: "2,17,32 11 * * *"
+    # 9h03 e 18h07 (suplementos)
+    - cron: "3 12 * * *"
+    - cron: "7 21 * * *"
   workflow_dispatch:
     inputs:
       data:

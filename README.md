@@ -4,7 +4,7 @@ Clipping diário do **Diário Oficial do Estado de Goiás (DOE-GO)** com as publ
 
 ## Como funciona
 
-1. **Robô (GitHub Actions)**: às 7h30, 8h, 9h e 18h (horário de Brasília), `robo/coletar.py` baixa todos os atos da edição do dia, pela API pública do DOE-GO, e salva em `docs/dados/AAAA-MM-DD.json`. Os dados dos últimos 60 dias ficam guardados.
+1. **Robô (GitHub Actions)**: a cada 15 minutos das 7h às 8h30, às 9h e às 18h (horário de Goiânia), `robo/coletar.py` baixa todos os atos da edição do dia, pela API pública do DOE-GO, e salva em `docs/dados/AAAA-MM-DD.json`. Os dados dos últimos 60 dias ficam guardados.
 2. **Página (GitHub Pages, pasta `docs/`)**: filtra os atos pelos termos de busca, mostra os resultados com o trecho destacado e o link oficial e gera o **PDF** com links clicáveis para enviar no WhatsApp.
 
 O site do DOE-GO não aceita consultas feitas direto do navegador de outro site. Por isso o robô baixa os dados antes, e a página só filtra.
