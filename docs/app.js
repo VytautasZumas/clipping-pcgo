@@ -190,9 +190,26 @@ function destaqueSimples(res) {
 }
 
 function textoWhatsApp(dia, res) {
-  const L = [`*Clipping DOE-GO · Polícia Civil*`, `_${extenso(dia.data)} · Edição nº ${dia.numero}_`, ""];
-  if (!res.length) L.push("Nenhuma publicação relacionada encontrada.");
-  res.forEach((r, i) => { L.push(`*${i + 1}. ${r.ato}*`, `${r.assunto} · ${r.orgao}`, r.link, ""); });
+  const curto = (t, n) => (t.length > n ? t.slice(0, t.lastIndexOf(" ", n)) + "…" : t);
+  const L = [
+    "📰 *CLIPPING DOE-GO*",
+    "*Polícia Civil do Estado de Goiás*",
+    `🗓️ ${br(dia.data)} · Edição nº ${dia.numero}`,
+    "",
+  ];
+  if (!res.length) {
+    L.push("Nenhuma publicação relacionada à Polícia Civil nesta edição.");
+  } else {
+    L.push(`📌 *Destaque do dia:* ${dia.destaque || destaqueSimples(res)}`, "");
+    res.forEach((r, i) => {
+      L.push("━━━━━━━━━━", "");
+      L.push(`*${i + 1}. ${r.ato}*`);
+      L.push(`🏷️ ${r.assunto} · ${r.orgao}${r.pag ? " · pág. " + r.pag : ""}${r.sup ? " · Suplemento" : ""}`);
+      L.push(r.resumo ? `📝 ${r.resumo}` : `📄 _${curto(r.trecho, 280)}_`);
+      L.push(`🔗 ${r.link}`, "");
+    });
+  }
+  L.push("━━━━━━━━━━", "_Gerado automaticamente a partir do Diário Oficial. Confira sempre o texto oficial._");
   return L.join("\n");
 }
 
