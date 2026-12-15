@@ -10,6 +10,7 @@ const ASSUNTOS = [
   ["Aposentadoria/pensão", /aposentadoria|pensao|inatividade|goiasprev/],
   ["Convênio/cooperação", /termo de cooperacao|acordo de cooperacao|convenio/],
   ["Curso/capacitação", /curso|capacita|ensino a distancia/],
+  ["Vacância", /vacancia/],
   ["Nomeação/posse", /\bnomea|\bposse\b/],
   ["Exoneração", /exonera/],
   ["Gratificação/função", /gratifica/],
@@ -78,7 +79,7 @@ function pdfSafe(s) { // fontes padrão do PDF só têm Latin-1
 }
 
 /* PDF pensado para celular: página estreita e contínua (uma só página longa), letras grandes */
-function gerarPDF(JsPDF, dia, res, brasao) {
+function gerarPDF(JsPDF, dia, res, brasao, ant) {
   const W = 90, M = 5, P = 4.5, CW = W - 2 * M, TW = CW - 2 * P - 1.5;
   const OURO = [191, 163, 90], PRETO = [10, 10, 10], AZ = [11, 61, 145], CINZA = [93, 102, 115], LINHA = [222, 225, 230], FUNDO = [244, 245, 247];
   const LH = pt => pt * 0.3528 * 1.28; // altura de linha em mm
@@ -87,7 +88,11 @@ function gerarPDF(JsPDF, dia, res, brasao) {
 
   // 1ª passada: mede tudo para saber a altura total da página
   const med = new JsPDF({ unit: "mm", format: [W, 300] });
-  const blocos = res.map((r, i) => {
+  // atos do suplemento da véspera (saíram depois do último clipping) vêm primeiro
+  const supl = ant && ant.res && ant.res.length ? ant.res : [];
+  const lista = [...supl, ...res];
+  const SH = 14; // altura do título de seção
+  const blocos = lista.map((r, i) => {
     med.setFont("helvetica", "bold"); med.setFontSize(S.meta);
     const tag = pdfSafe(r.assunto);
     med.setFont("helvetica", "normal");
@@ -99,9 +104,13 @@ function gerarPDF(JsPDF, dia, res, brasao) {
     const tre = med.splitTextToSize(tr, TW);
     const rot = r.resumo ? 1 : 0; // linha "Resumo automático"
     const h = P + LH(S.meta) * (1 + meta.length) + 1.5 + LH(S.tit) * tit.length + 1.5 + LH(S.tre) * tre.length + 2 + 10 + P + rot * LH(S.meta);
-    return { r, tag, meta, tit, tre, h, rot };
+    let sec = null;
+    if (supl.length && i === 0) sec = ["SAIU DEPOIS DO ÚLTIMO CLIPPING", `Suplemento de ${br(ant.data)}`];
+    if (supl.length && i === supl.length) sec = ["EDIÇÃO DE HOJE", br(dia.data)];
+    return { r, tag, meta, tit, tre, h, rot, sec };
   });
-  const corpo = blocos.length ? blocos.reduce((s, b) => s + b.h + 4, 0) : 40;
+  const semHoje = supl.length && !res.length;
+  const corpo = (blocos.length ? blocos.reduce((s, b) => s + b.h + 4 + (b.sec ? SH : 0), 0) : 40) + (semHoje ? SH + 12 : 0);
   // "Destaque do dia": resumo geral no topo (gerado pelo robô com IA, quando houver)
   let dest = null, dH = 0;
   const textoDest = dia.destaque || destaqueSimples(res);
@@ -124,7 +133,7 @@ function gerarPDF(JsPDF, dia, res, brasao) {
   doc.setFont("helvetica", "bold"); doc.setFontSize(16); doc.text(["Polícia Civil do", "Estado de Goiás"], X, 19.5);
   doc.setFont("helvetica", "normal"); doc.setFontSize(9.5);
   doc.text(`${br(dia.data)}  ·  Edição nº ${dia.numero}`, X, 34);
-  const badge = res.length ? `${res.length} publicação(ões)` : "Nada encontrado";
+  const badge = lista.length ? `${lista.length} publicação(ões)` : "Nada encontrado";
   doc.setFont("helvetica", "bold"); doc.setFontSize(9);
   const bw = doc.getTextWidth(badge) + 7;
   doc.setFillColor(...OURO); doc.roundedRect(X, 36.8, bw, 5.6, 2.8, 2.8, "F");
@@ -145,7 +154,16 @@ function gerarPDF(JsPDF, dia, res, brasao) {
     doc.setFont("helvetica", "normal"); doc.setFontSize(11); doc.setTextColor(...CINZA);
     doc.text(doc.splitTextToSize("Nenhuma publicação relacionada aos termos de busca nesta edição.", CW), W / 2, y + 14, { align: "center" });
   }
+  const secao = (t1, t2) => {
+    doc.setFont("helvetica", "bold"); doc.setFontSize(9.5); doc.setTextColor(17, 17, 17);
+    doc.text(t1, M + 1, y + 4.5);
+    doc.setFont("helvetica", "normal"); doc.setFontSize(8.5); doc.setTextColor(...CINZA);
+    doc.text(t2, M + 1, y + 8.6);
+    doc.setFillColor(...OURO); doc.rect(M, y + 10.4, CW, 0.6, "F");
+    y += SH;
+  };
   for (const b of blocos) {
+    if (b.sec) secao(...b.sec);
     doc.setDrawColor(...LINHA); doc.setLineWidth(0.3); doc.setFillColor(255, 255, 255);
     doc.roundedRect(M, y, CW, b.h, 2.5, 2.5, "FD");
     doc.setFillColor(...OURO); doc.rect(M, y + 2, 1.5, b.h - 4, "F");
@@ -171,6 +189,11 @@ function gerarPDF(JsPDF, dia, res, brasao) {
     doc.text("Abrir publicação oficial  >", bx + bW / 2, by + 5.9, { align: "center" });
     doc.link(bx, by, bW, bH, { url: b.r.link });
     y += b.h + 4;
+  }
+  if (semHoje) {
+    secao("EDIÇÃO DE HOJE", br(dia.data));
+    doc.setFont("helvetica", "normal"); doc.setFontSize(10); doc.setTextColor(...CINZA);
+    doc.text("Nenhuma publicação nesta edição.", M + 1, y + 5);
   }
   doc.setFont("helvetica", "normal"); doc.setFontSize(7); doc.setTextColor(...CINZA);
   doc.text(doc.splitTextToSize("Gerado automaticamente a partir de diariooficial.abc.go.gov.br. Confira sempre o texto oficial.", CW), W / 2, H - 9, { align: "center" });
@@ -272,31 +295,36 @@ function destaqueSimples(res) {
   const nomes = { "Aposentadoria/pensão": ["aposentadoria/pensão", "aposentadorias/pensões"], "Curso/capacitação": ["ato de curso/capacitação", "atos de curso/capacitação"],
     "Nomeação/posse": ["nomeação/posse", "nomeações/posses"], "Exoneração": ["exoneração", "exonerações"], "Gratificação/função": ["ato de gratificação", "atos de gratificação"],
     "Remoção/lotação": ["remoção/lotação", "remoções/lotações"], "Licitação/contrato": ["licitação/contrato", "licitações/contratos"], "Orçamento": ["ato de orçamento", "atos de orçamento"],
-    "Disciplinar": ["ato disciplinar", "atos disciplinares"], "Convênio/cooperação": ["convênio/cooperação", "convênios/cooperações"], "Outros atos": ["outro ato", "outros atos"] };
+    "Disciplinar": ["ato disciplinar", "atos disciplinares"], "Convênio/cooperação": ["convênio/cooperação", "convênios/cooperações"], "Vacância": ["vacância", "vacâncias"], "Outros atos": ["outro ato", "outros atos"] };
   const partes = Object.entries(c).sort((a, b) => b[1] - a[1]).map(([k, n]) => `${n} ${(nomes[k] || [k, k])[n > 1 ? 1 : 0]}`);
   return "Hoje: " + (partes.length > 1 ? partes.slice(0, -1).join(", ") + " e " + partes.at(-1) : partes[0]) + ".";
 }
 
-function textoWhatsApp(dia, res) {
+function textoWhatsApp(dia, res, ant) {
   const curto = (t, n) => (t.length > n ? t.slice(0, t.lastIndexOf(" ", n)) + "…" : t);
+  const supl = ant && ant.res && ant.res.length ? ant.res : [];
   const L = [
     "📰 *CLIPPING DOE-GO*",
     "*Polícia Civil do Estado de Goiás*",
     `🗓️ ${br(dia.data)} · Edição nº ${dia.numero}`,
     "",
   ];
-  if (!res.length) {
-    L.push("Nenhuma publicação relacionada à Polícia Civil nesta edição.");
-  } else {
-    L.push(`📌 *Destaque do dia:* ${dia.destaque || destaqueSimples(res)}`, "");
-    res.forEach((r, i) => {
-      L.push("━━━━━━━━━━", "");
-      L.push(`*${i + 1}. ${r.ato}*`);
-      L.push(`🏷️ ${r.assunto} · ${r.orgao}${r.pag ? " · pág. " + r.pag : ""}${r.sup ? " · Suplemento" : ""}`);
-      L.push(r.resumo ? `📝 ${r.resumo}` : `📄 _${curto(r.trecho, 280)}_`);
-      L.push(`🔗 ${r.link}`, "");
-    });
+  const item = (r, n) => {
+    L.push("━━━━━━━━━━", "");
+    L.push(`*${n}. ${r.ato}*`);
+    L.push(`🏷️ ${r.assunto} · ${r.orgao}${r.pag ? " · pág. " + r.pag : ""}${r.sup ? " · Suplemento" : ""}`);
+    L.push(r.resumo ? `📝 ${r.resumo}` : `📄 _${curto(r.trecho, 280)}_`);
+    L.push(`🔗 ${r.link}`, "");
+  };
+  if (res.length) L.push(`📌 *Destaque do dia:* ${dia.destaque || destaqueSimples(res)}`, "");
+  let n = 0;
+  if (supl.length) {
+    L.push(`🌙 *SAIU DEPOIS DO ÚLTIMO CLIPPING* (suplemento de ${br(ant.data)})`, "");
+    supl.forEach(r => item(r, ++n));
+    L.push(`📰 *EDIÇÃO DE HOJE* (${br(dia.data)})`, "");
   }
+  if (!res.length) L.push(supl.length ? "Nenhuma publicação nesta edição." : "Nenhuma publicação relacionada à Polícia Civil nesta edição.", "");
+  res.forEach(r => item(r, ++n));
   L.push("━━━━━━━━━━", "_Gerado automaticamente a partir do Diário Oficial. Confira sempre o texto oficial._");
   return L.join("\n");
 }
@@ -307,7 +335,7 @@ if (typeof module !== "undefined") module.exports = { filtrar, gerarPDF, gerarPD
 if (typeof document !== "undefined") {
   const $ = id => document.getElementById(id);
   const CHAVE = "clipping-pcgo-termos";
-  let termos, dia = null, res = [];
+  let termos, dia = null, res = [], datas = [], anterior = null, ant = null;
   try { termos = JSON.parse(localStorage.getItem(CHAVE)) || TERMOS_PADRAO.slice(); } catch (e) { termos = TERMOS_PADRAO.slice(); }
   const salvar = () => { try { localStorage.setItem(CHAVE, JSON.stringify(termos)); } catch (e) {} };
 
@@ -339,21 +367,28 @@ if (typeof document !== "undefined") {
     chips();
     if (!dia) return;
     res = filtrar(dia, termos);
+    ant = anterior ? { data: anterior.data, res: filtrar(anterior, termos).filter(r => r.sup) } : null;
+    const supl = ant ? ant.res : [];
     $("sub").textContent = `Edição nº ${dia.numero} · ${extenso(dia.data)}`;
     $("resumo").innerHTML = (res.length ? `<div class="destaque"><span>Destaque do dia</span>${esc(dia.destaque || destaqueSimples(res))}</div>` : "") + esc(`${res.length} publicação(ões) entre ${dia.atos.length} atos da edição.`);
-    $("lista").innerHTML = res.length ? res.map(r => `<article class="card">
+    const card = r => `<article class="card">
       <div class="org"><span class="tag">${esc(r.assunto)}</span>${esc(r.orgao)}${r.pag ? " · pág. " + esc(r.pag) : ""}${r.sup ? " · Suplemento" : ""}</div>
       <div class="ato">${esc(r.ato)}</div>
       ${r.resumo ? `<p class="resumo-ia"><span>Resumo automático</span>${esc(r.resumo)}</p>` : ""}
       <p class="trecho">${destacar(r.trecho)}</p>
-      <a href="${esc(r.link)}" target="_blank" rel="noopener">Abrir publicação oficial ↗</a> <a class="sec" href="${esc(r.linkEdicao)}" target="_blank" rel="noopener">ver na edição</a></article>`).join("")
-      : `<div class="vazio">Nenhuma publicação com esses termos nesta edição.</div>`;
+      <a href="${esc(r.link)}" target="_blank" rel="noopener">Abrir publicação oficial ↗</a> <a class="sec" href="${esc(r.linkEdicao)}" target="_blank" rel="noopener">ver na edição</a></article>`;
+    const blocoSupl = supl.length ? `<h2 class="secao">🌙 Saiu depois do último clipping <small>Suplemento de ${br(ant.data)}</small></h2>${supl.map(card).join("")}<h2 class="secao">Edição de hoje <small>${br(dia.data)}</small></h2>` : "";
+    $("lista").innerHTML = blocoSupl + (res.length ? res.map(card).join("")
+      : `<div class="vazio">Nenhuma publicação com esses termos nesta edição.</div>`);
   }
 
   async function carregar(data) {
     $("lista").innerHTML = `<div class="vazio">Carregando edição de ${br(data)}…</div>`;
     const r = await fetch(`dados/${data}.json`, { cache: "no-cache" });
     dia = await r.json();
+    const prev = datas[datas.indexOf(data) + 1];
+    anterior = null;
+    if (prev) { try { anterior = await (await fetch(`dados/${prev}.json`, { cache: "no-cache" })).json(); } catch (e) {} }
     render();
   }
 
@@ -371,7 +406,7 @@ if (typeof document !== "undefined") {
 
   $("pdf").addEventListener("click", async () => {
     if (!dia) return;
-    const doc = gerarPDF(window.jspdf.jsPDF, dia, res, await brasaoDataURL());
+    const doc = gerarPDF(window.jspdf.jsPDF, dia, res, await brasaoDataURL(), ant);
     const nome = `clipping-pcgo-${dia.data}.pdf`;
     const arquivo = new File([doc.output("blob")], nome, { type: "application/pdf" });
     if (navigator.canShare && navigator.canShare({ files: [arquivo] }) && matchMedia("(pointer:coarse)").matches) {
@@ -382,7 +417,7 @@ if (typeof document !== "undefined") {
 
   $("copiar").addEventListener("click", async () => {
     if (!dia) return; const b = $("copiar");
-    try { await navigator.clipboard.writeText(textoWhatsApp(dia, res)); b.textContent = "Copiado ✓"; }
+    try { await navigator.clipboard.writeText(textoWhatsApp(dia, res, ant)); b.textContent = "Copiado ✓"; }
     catch (e) { b.textContent = "Não foi possível copiar"; }
     setTimeout(() => (b.textContent = "Copiar texto"), 2500);
   });
@@ -405,6 +440,7 @@ if (typeof document !== "undefined") {
     mostrarColeta();
     try {
       const idx = await (await fetch("dados/indice.json", { cache: "no-cache" })).json();
+      datas = idx.datas;
       $("data").innerHTML = idx.datas.map(d => `<option value="${d}">${br(d)}</option>`).join("");
       if (idx.datas.length) await carregar(idx.datas[0]);
       else $("lista").innerHTML = `<div class="vazio">Ainda não há edições coletadas.</div>`;
