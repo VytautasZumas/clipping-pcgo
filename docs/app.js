@@ -8,6 +8,7 @@ const TERMOS_PADRAO = [
 ];
 const ASSUNTOS = [
   ["Aposentadoria/pensão", /aposentadoria|pensao|inatividade|goiasprev/],
+  ["Convênio/cooperação", /termo de cooperacao|acordo de cooperacao|convenio/],
   ["Curso/capacitação", /curso|capacita|ensino a distancia/],
   ["Nomeação/posse", /\bnomea|\bposse\b/],
   ["Exoneração", /exonera/],
@@ -177,6 +178,93 @@ function gerarPDF(JsPDF, dia, res, brasao) {
   return doc;
 }
 
+/* PDF para computador/impressão: A4, várias páginas */
+function gerarPDFA4(JsPDF, dia, res, brasao, fmt) {
+  const F = Object.assign({ W: 210, H: 297, M: 18, tit: 12, tre: 10, lnk: 9.5, titulo: 22, max: 420 }, fmt || {});
+  const doc = new JsPDF({ unit: "mm", format: [F.W, F.H] });
+  const W = F.W, H = F.H, M = F.M, CW = W - 2 * M, P = 6, TW = CW - 2 * P - 2;
+  const OURO = [191, 163, 90], PRETO = [10, 10, 10], AZ = [11, 61, 145], CINZA = [93, 102, 115], LINHA = [222, 225, 230];
+  const LH = pt => pt * 0.3528 * 1.3;
+  const S = { meta: 8.5, tit: F.tit, tre: F.tre, lnk: F.lnk };
+  let pag = 1;
+  const rodape = () => {
+    doc.setFont("helvetica", "normal"); doc.setFontSize(7.5); doc.setTextColor(...CINZA);
+    doc.text(doc.splitTextToSize("Gerado automaticamente a partir de diariooficial.abc.go.gov.br. Confira sempre o texto oficial.", CW - 15)[0], M, H - 10);
+    doc.text(`pág. ${pag}`, W - M, H - 10, { align: "right" });
+  };
+  const miniCab = () => {
+    doc.setFillColor(...PRETO); doc.rect(0, 0, W, 12, "F");
+    doc.setFillColor(...OURO); doc.rect(0, 12, W, 0.8, "F");
+    doc.setFont("helvetica", "bold"); doc.setFontSize(9); doc.setTextColor(255, 255, 255);
+    doc.text(`Clipping DOE-GO · Polícia Civil do Estado de Goiás · ${br(dia.data)}`, M, 7.8);
+  };
+  // cabeçalho da 1ª página
+  doc.setFillColor(...PRETO); doc.rect(0, 0, W, 46, "F");
+  doc.setFillColor(...OURO); doc.rect(0, 46, W, 1.2, "F");
+  let X = M;
+  if (brasao) { doc.addImage(brasao, "PNG", M, 7, 24, 31.8); X = M + 31; }
+  doc.setTextColor(255, 255, 255);
+  doc.setFont("helvetica", "normal"); doc.setFontSize(8.5); doc.text("CLIPPING · DIÁRIO OFICIAL DO ESTADO DE GOIÁS", X, 14);
+  doc.setFont("helvetica", "bold"); doc.setFontSize(F.titulo); doc.text("Polícia Civil do Estado de Goiás", X, 25);
+  doc.setFont("helvetica", "normal"); doc.setFontSize(11); doc.text(`Edição nº ${dia.numero}  ·  ${extenso(dia.data)}`, X, 32.5);
+  const badge = res.length ? `${res.length} publicação(ões)` : "Nada encontrado";
+  doc.setFont("helvetica", "bold"); doc.setFontSize(9.5);
+  const bw = doc.getTextWidth(badge) + 8;
+  doc.setFillColor(...OURO); doc.roundedRect(X, 35.8, bw, 6.4, 3.2, 3.2, "F");
+  doc.setTextColor(17, 17, 17); doc.text(badge, X + 4, 40.2);
+  rodape();
+  let y = 55;
+  const novaPagina = () => { doc.addPage(); pag++; miniCab(); rodape(); y = 20; };
+
+  if (res.length) {
+    const td = pdfSafe(dia.destaque || destaqueSimples(res));
+    doc.setFont("helvetica", "bold"); doc.setFontSize(12);
+    const linhas = doc.splitTextToSize(td, CW - 2 * P);
+    const h = P + LH(S.meta) + 1 + LH(12) * linhas.length + P - 3;
+    doc.setFillColor(255, 248, 225); doc.setDrawColor(...OURO); doc.setLineWidth(0.5);
+    doc.roundedRect(M, y, CW, h, 2.5, 2.5, "FD");
+    let yy = y + P + LH(S.meta) * 0.8;
+    doc.setFontSize(S.meta); doc.setTextColor(150, 120, 40); doc.text("DESTAQUE DO DIA", M + P, yy);
+    yy += LH(S.meta) + 1; doc.setFontSize(12); doc.setTextColor(17, 17, 17); doc.text(linhas, M + P, yy);
+    y += h + 6;
+  } else {
+    doc.setFont("helvetica", "normal"); doc.setFontSize(12); doc.setTextColor(...CINZA);
+    doc.text("Nenhuma publicação relacionada aos termos de busca nesta edição.", W / 2, 80, { align: "center" });
+  }
+
+  res.forEach((r, i) => {
+    doc.setFont("helvetica", "normal"); doc.setFontSize(S.meta);
+    const meta = pdfSafe(`${r.assunto}  ·  ${r.orgao}${r.pag ? " · pág. " + r.pag : ""}${r.sup ? " · Suplemento" : ""}`);
+    doc.setFont("helvetica", "bold"); doc.setFontSize(S.tit);
+    const tit = doc.splitTextToSize(pdfSafe(`${i + 1}. ${r.ato}`), TW);
+    doc.setFont("helvetica", "normal"); doc.setFontSize(S.tre);
+    let tr = pdfSafe(r.resumo || r.trecho); if (tr.length > F.max) tr = tr.slice(0, tr.lastIndexOf(" ", F.max)) + " ...";
+    const tre = doc.splitTextToSize(tr, TW);
+    const rot = r.resumo ? 1 : 0;
+    const h = P + LH(S.meta) + 1.5 + LH(S.tit) * tit.length + 1 + rot * (LH(S.meta) + 0.6) + LH(S.tre) * tre.length + 2 + LH(S.lnk) + P - 2;
+    if (y + h > H - 18) novaPagina();
+    doc.setDrawColor(...LINHA); doc.setLineWidth(0.3); doc.setFillColor(255, 255, 255);
+    doc.roundedRect(M, y, CW, h, 2, 2, "FD");
+    doc.setFillColor(...OURO); doc.rect(M, y + 2, 1.4, h - 4, "F");
+    const x = M + P + 2;
+    let yy = y + P + LH(S.meta) * 0.6;
+    doc.setFont("helvetica", "normal"); doc.setFontSize(S.meta); doc.setTextColor(...CINZA);
+    doc.text(doc.splitTextToSize(meta, TW)[0], x, yy); yy += LH(S.meta) + 1.5;
+    doc.setFont("helvetica", "bold"); doc.setFontSize(S.tit); doc.setTextColor(17, 17, 17);
+    doc.text(tit, x, yy); yy += LH(S.tit) * tit.length + 1;
+    if (rot) { doc.setFont("helvetica", "bold"); doc.setFontSize(S.meta); doc.setTextColor(150, 120, 40); doc.text("RESUMO AUTOMÁTICO", x, yy); yy += LH(S.meta) + 0.6; }
+    doc.setFont("helvetica", "normal"); doc.setFontSize(S.tre); doc.setTextColor(48, 54, 61);
+    doc.text(tre, x, yy); yy += LH(S.tre) * tre.length + 2;
+    doc.setFont("helvetica", "bold"); doc.setFontSize(S.lnk); doc.setTextColor(...AZ);
+    const lt = "Abrir publicação oficial >";
+    doc.textWithLink(lt, x, yy, { url: r.link });
+    doc.setDrawColor(...AZ); doc.setLineWidth(0.25); doc.line(x, yy + 0.8, x + doc.getTextWidth(lt), yy + 0.8);
+    y += h + 4;
+  });
+  doc.setProperties({ title: `Clipping DOE-GO · Polícia Civil · ${br(dia.data)}` });
+  return doc;
+}
+
 /* Destaque sem IA (reserva): conta os atos por assunto */
 function destaqueSimples(res) {
   if (!res.length) return "";
@@ -184,7 +272,7 @@ function destaqueSimples(res) {
   const nomes = { "Aposentadoria/pensão": ["aposentadoria/pensão", "aposentadorias/pensões"], "Curso/capacitação": ["ato de curso/capacitação", "atos de curso/capacitação"],
     "Nomeação/posse": ["nomeação/posse", "nomeações/posses"], "Exoneração": ["exoneração", "exonerações"], "Gratificação/função": ["ato de gratificação", "atos de gratificação"],
     "Remoção/lotação": ["remoção/lotação", "remoções/lotações"], "Licitação/contrato": ["licitação/contrato", "licitações/contratos"], "Orçamento": ["ato de orçamento", "atos de orçamento"],
-    "Disciplinar": ["ato disciplinar", "atos disciplinares"], "Outros atos": ["outro ato", "outros atos"] };
+    "Disciplinar": ["ato disciplinar", "atos disciplinares"], "Convênio/cooperação": ["convênio/cooperação", "convênios/cooperações"], "Outros atos": ["outro ato", "outros atos"] };
   const partes = Object.entries(c).sort((a, b) => b[1] - a[1]).map(([k, n]) => `${n} ${(nomes[k] || [k, k])[n > 1 ? 1 : 0]}`);
   return "Hoje: " + (partes.length > 1 ? partes.slice(0, -1).join(", ") + " e " + partes.at(-1) : partes[0]) + ".";
 }
@@ -213,7 +301,7 @@ function textoWhatsApp(dia, res) {
   return L.join("\n");
 }
 
-if (typeof module !== "undefined") module.exports = { filtrar, gerarPDF, textoWhatsApp, destaqueSimples };
+if (typeof module !== "undefined") module.exports = { filtrar, gerarPDF, gerarPDFA4, textoWhatsApp, destaqueSimples };
 
 /* ---------- Interface ---------- */
 if (typeof document !== "undefined") {
