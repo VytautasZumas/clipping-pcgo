@@ -113,6 +113,10 @@ def main(argv):
             json.dump(res, f, ensure_ascii=False, separators=(",", ":"))
         print(d, f"edição {res['numero']}: {len(res['atos'])} atos")
     atualizar_indice()
+    # registra o horário desta rodada (mostrado na página como "Última coleta")
+    agora = dt.datetime.now(dt.timezone(dt.timedelta(hours=-3))).isoformat(timespec="minutes")
+    with open(os.path.join(DADOS, "status.json"), "w", encoding="utf-8") as f:
+        json.dump({"ultima_coleta": agora}, f)
 
 
 if __name__ == "__main__":

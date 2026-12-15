@@ -282,8 +282,22 @@ if (typeof document !== "undefined") {
     setTimeout(() => (b.textContent = "Copiar texto"), 2500);
   });
 
+  async function mostrarColeta() {
+    try {
+      const st = await (await fetch("dados/status.json", { cache: "no-cache" })).json();
+      const t = new Date(st.ultima_coleta); if (isNaN(t)) return;
+      const f = new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sao_Paulo", day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" }).formatToParts(t);
+      const p = Object.fromEntries(f.map(x => [x.type, x.value]));
+      const atraso = Date.now() - t.getTime() > 26 * 3600 * 1000;
+      const el = $("coleta");
+      el.querySelector("span").textContent = `Última coleta em ${p.day}/${p.month}/${p.year} às ${p.hour}h${p.minute}` + (atraso ? " · robô atrasado" : "");
+      el.classList.toggle("atraso", atraso); el.hidden = false;
+    } catch (e) {}
+  }
+
   (async () => {
     chips();
+    mostrarColeta();
     try {
       const idx = await (await fetch("dados/indice.json", { cache: "no-cache" })).json();
       $("data").innerHTML = idx.datas.map(d => `<option value="${d}">${br(d)}</option>`).join("");
