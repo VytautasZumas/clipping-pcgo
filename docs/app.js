@@ -120,6 +120,8 @@ function gerarPDF(JsPDF, dia, res, brasao, ant) {
     dH = P + LH(S.meta) + 1 + LH(11.5) * dest.length + P - 3;
   }
   const H = CAB + 6 + (dest ? dH + 5 : 0) + corpo + 14;
+  // limite do formato PDF (~5 m de página): num dia com muitíssimos atos, usa o PDF paginado
+  if (H > 5000) return gerarPDFA4(JsPDF, dia, [...supl, ...res], brasao);
 
   const doc = new JsPDF({ unit: "mm", format: [W, H] });
   doc.setFillColor(...FUNDO); doc.rect(0, 0, W, H, "F");
@@ -294,7 +296,7 @@ function destaqueSimples(res) {
   const c = {}; res.forEach(r => (c[r.assunto] = (c[r.assunto] || 0) + 1));
   const nomes = { "Aposentadoria/pensão": ["aposentadoria/pensão", "aposentadorias/pensões"], "Curso/capacitação": ["ato de curso/capacitação", "atos de curso/capacitação"],
     "Nomeação/posse": ["nomeação/posse", "nomeações/posses"], "Exoneração": ["exoneração", "exonerações"], "Gratificação/função": ["ato de gratificação", "atos de gratificação"],
-    "Remoção/lotação": ["remoção/lotação", "remoções/lotações"], "Licitação/contrato": ["licitação/contrato", "licitações/contratos"], "Orçamento": ["ato de orçamento", "atos de orçamento"],
+    "Remoção/lotação": ["remoção/lotação", "remoções/lotações"], "Licitação/contrato": ["licitação/contrato", "licitações/contratos"], "Orçamento/crédito": ["ato de orçamento/crédito", "atos de orçamento/crédito"],
     "Disciplinar": ["ato disciplinar", "atos disciplinares"], "Convênio/cooperação": ["convênio/cooperação", "convênios/cooperações"], "Vacância": ["vacância", "vacâncias"], "Outros atos": ["outro ato", "outros atos"] };
   const partes = Object.entries(c).sort((a, b) => b[1] - a[1]).map(([k, n]) => `${n} ${(nomes[k] || [k, k])[n > 1 ? 1 : 0]}`);
   return "Hoje: " + (partes.length > 1 ? partes.slice(0, -1).join(", ") + " e " + partes.at(-1) : partes[0]) + ".";
@@ -370,7 +372,11 @@ if (typeof document !== "undefined") {
     ant = anterior ? { data: anterior.data, res: filtrar(anterior, termos).filter(r => r.sup) } : null;
     const supl = ant ? ant.res : [];
     $("sub").textContent = `Edição nº ${dia.numero} · ${extenso(dia.data)}`;
-    $("resumo").innerHTML = (res.length ? `<div class="destaque"><span>Destaque do dia</span>${esc(dia.destaque || destaqueSimples(res))}</div>` : "") + esc(`${res.length} publicação(ões) entre ${dia.atos.length} atos da edição.`);
+    // aviso para não mandar a edição de ontem achando que é a de hoje
+    const hoje = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(new Date());
+    const aviso = dia.data !== hoje && datas[0] === dia.data
+      ? `<div class="aviso">⚠️ A edição de hoje (${br(hoje)}) ainda não saiu ou não foi coletada. Você está vendo a de ${br(dia.data)}.</div>` : "";
+    $("resumo").innerHTML = aviso + (res.length ? `<div class="destaque"><span>Destaque do dia</span>${esc(dia.destaque || destaqueSimples(res))}</div>` : "") + esc(`${res.length} publicação(ões) entre ${dia.atos.length} atos da edição.`);
     const card = r => `<article class="card">
       <div class="org"><span class="tag">${esc(r.assunto)}</span>${esc(r.orgao)}${r.pag ? " · pág. " + esc(r.pag) : ""}${r.sup ? " · Suplemento" : ""}</div>
       <div class="ato">${esc(r.ato)}</div>
@@ -385,6 +391,7 @@ if (typeof document !== "undefined") {
   async function carregar(data) {
     $("lista").innerHTML = `<div class="vazio">Carregando edição de ${br(data)}…</div>`;
     const r = await fetch(`dados/${data}.json`, { cache: "no-cache" });
+    if (!r.ok) { $("lista").innerHTML = `<div class="vazio">Não foi possível carregar a edição de ${br(data)}. Recarregue a página.</div>`; return; }
     dia = await r.json();
     const prev = datas[datas.indexOf(data) + 1];
     anterior = null;
