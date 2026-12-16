@@ -121,7 +121,7 @@ function gerarPDF(JsPDF, dia, res, brasao, ant) {
   }
   const H = CAB + 6 + (dest ? dH + 5 : 0) + corpo + 14;
   // limite do formato PDF (~5 m de página): num dia com muitíssimos atos, usa o PDF paginado
-  if (H > 5000) return gerarPDFA4(JsPDF, dia, [...supl, ...res], brasao);
+  if (H > 5000) return gerarPDFA4(JsPDF, dia, res, brasao, ant);
 
   const doc = new JsPDF({ unit: "mm", format: [W, H] });
   doc.setFillColor(...FUNDO); doc.rect(0, 0, W, H, "F");
@@ -204,7 +204,8 @@ function gerarPDF(JsPDF, dia, res, brasao, ant) {
 }
 
 /* PDF para computador/impressão: A4, várias páginas */
-function gerarPDFA4(JsPDF, dia, res, brasao, fmt) {
+function gerarPDFA4(JsPDF, dia, res, brasao, ant, fmt) {
+  const supl = ant && ant.res && ant.res.length ? ant.res : [];
   const F = Object.assign({ W: 210, H: 297, M: 18, tit: 12, tre: 10, lnk: 9.5, titulo: 22, max: 420 }, fmt || {});
   const doc = new JsPDF({ unit: "mm", format: [F.W, F.H] });
   const W = F.W, H = F.H, M = F.M, CW = W - 2 * M, P = 6, TW = CW - 2 * P - 2;
@@ -232,7 +233,8 @@ function gerarPDFA4(JsPDF, dia, res, brasao, fmt) {
   doc.setFont("helvetica", "normal"); doc.setFontSize(8.5); doc.text("CLIPPING · DIÁRIO OFICIAL DO ESTADO DE GOIÁS", X, 14);
   doc.setFont("helvetica", "bold"); doc.setFontSize(F.titulo); doc.text("Polícia Civil do Estado de Goiás", X, 25);
   doc.setFont("helvetica", "normal"); doc.setFontSize(11); doc.text(`Edição nº ${dia.numero}  ·  ${extenso(dia.data)}`, X, 32.5);
-  const badge = res.length ? `${res.length} publicação(ões)` : "Nada encontrado";
+  const total = supl.length + res.length;
+  const badge = total ? `${total} publicação(ões)` : "Nada encontrado";
   doc.setFont("helvetica", "bold"); doc.setFontSize(9.5);
   const bw = doc.getTextWidth(badge) + 8;
   doc.setFillColor(...OURO); doc.roundedRect(X, 35.8, bw, 6.4, 3.2, 3.2, "F");
@@ -252,12 +254,23 @@ function gerarPDFA4(JsPDF, dia, res, brasao, fmt) {
     doc.setFontSize(S.meta); doc.setTextColor(150, 120, 40); doc.text("DESTAQUE DO DIA", M + P, yy);
     yy += LH(S.meta) + 1; doc.setFontSize(12); doc.setTextColor(17, 17, 17); doc.text(linhas, M + P, yy);
     y += h + 6;
-  } else {
+  } else if (!supl.length) {
     doc.setFont("helvetica", "normal"); doc.setFontSize(12); doc.setTextColor(...CINZA);
     doc.text("Nenhuma publicação relacionada aos termos de busca nesta edição.", W / 2, 80, { align: "center" });
   }
-
-  res.forEach((r, i) => {
+  const secao = (t1, t2) => {
+    if (y + 30 > H - 18) novaPagina();
+    doc.setFont("helvetica", "bold"); doc.setFontSize(11); doc.setTextColor(17, 17, 17);
+    doc.text(t1, M + 1, y + 5); const w1 = doc.getTextWidth(t1);
+    doc.setFont("helvetica", "normal"); doc.setFontSize(9); doc.setTextColor(...CINZA);
+    doc.text(t2, M + 1 + w1 + 4, y + 5);
+    doc.setFillColor(...OURO); doc.rect(M, y + 7.5, CW, 0.6, "F");
+    y += 12;
+  };
+  const lista = [...supl, ...res];
+  lista.forEach((r, i) => {
+    if (supl.length && i === 0) secao("SAIU DEPOIS DO ÚLTIMO CLIPPING", `Suplemento de ${br(ant.data)}`);
+    if (supl.length && i === supl.length) secao("EDIÇÃO DE HOJE", br(dia.data));
     doc.setFont("helvetica", "normal"); doc.setFontSize(S.meta);
     const meta = pdfSafe(`${r.assunto}  ·  ${r.orgao}${r.pag ? " · pág. " + r.pag : ""}${r.sup ? " · Suplemento" : ""}`);
     doc.setFont("helvetica", "bold"); doc.setFontSize(S.tit);
@@ -286,6 +299,11 @@ function gerarPDFA4(JsPDF, dia, res, brasao, fmt) {
     doc.setDrawColor(...AZ); doc.setLineWidth(0.25); doc.line(x, yy + 0.8, x + doc.getTextWidth(lt), yy + 0.8);
     y += h + 4;
   });
+  if (supl.length && !res.length) {
+    secao("EDIÇÃO DE HOJE", br(dia.data));
+    doc.setFont("helvetica", "normal"); doc.setFontSize(10.5); doc.setTextColor(...CINZA);
+    doc.text("Nenhuma publicação nesta edição.", M + 1, y + 4);
+  }
   doc.setProperties({ title: `Clipping DOE-GO · Polícia Civil · ${br(dia.data)}` });
   return doc;
 }
@@ -411,16 +429,20 @@ if (typeof document !== "undefined") {
   $("padrao").addEventListener("click", () => { termos = TERMOS_PADRAO.slice(); salvar(); render(); });
   $("data").addEventListener("change", e => carregar(e.target.value));
 
-  $("pdf").addEventListener("click", async () => {
+  async function baixarPDF(formato) {
     if (!dia) return;
-    const doc = gerarPDF(window.jspdf.jsPDF, dia, res, await brasaoDataURL(), ant);
-    const nome = `clipping-pcgo-${dia.data}.pdf`;
+    const J = window.jspdf.jsPDF, b = await brasaoDataURL();
+    const doc = formato === "celular" ? gerarPDF(J, dia, res, b, ant) : gerarPDFA4(J, dia, res, b, ant);
+    // ex.: clipping-pcgo-2026-12-16-edicao-24927-celular.pdf
+    const nome = `clipping-pcgo-${dia.data}-edicao-${dia.numero}-${formato}.pdf`;
     const arquivo = new File([doc.output("blob")], nome, { type: "application/pdf" });
     if (navigator.canShare && navigator.canShare({ files: [arquivo] }) && matchMedia("(pointer:coarse)").matches) {
       try { await navigator.share({ files: [arquivo], title: nome }); return; } catch (e) { if (e.name === "AbortError") return; }
     }
     doc.save(nome);
-  });
+  }
+  $("pdf").addEventListener("click", () => baixarPDF("celular"));
+  $("pdfA4").addEventListener("click", () => baixarPDF("computador"));
 
   $("copiar").addEventListener("click", async () => {
     if (!dia) return; const b = $("copiar");
