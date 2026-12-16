@@ -284,7 +284,7 @@ def main(argv):
     except Exception:
         pass
     if pend_recentes:
-        sys.exit(1)  # aparece como aviso no GitHub; o clipping sai mesmo assim, com o trecho
+        print(f"::warning::{pend_recentes} ato(s) recentes ainda sem resumo da IA (o clipping usa o trecho)")
 
 if __name__ == "__main__":
     main(sys.argv[1:])

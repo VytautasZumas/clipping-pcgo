@@ -436,9 +436,10 @@ if (typeof document !== "undefined") {
       const f = new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sao_Paulo", day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" }).formatToParts(t);
       const p = Object.fromEntries(f.map(x => [x.type, x.value]));
       const atraso = Date.now() - t.getTime() > 26 * 3600 * 1000;
+      const foraDoAr = (st.erros_coleta || []).length > 0;
       const el = $("coleta");
-      el.querySelector("span").textContent = `Última coleta em ${p.day}/${p.month}/${p.year} às ${p.hour}h${p.minute}` + (atraso ? " · robô atrasado" : "");
-      el.classList.toggle("atraso", atraso); el.hidden = false;
+      el.querySelector("span").textContent = `Última coleta em ${p.day}/${p.month}/${p.year} às ${p.hour}h${p.minute}` + (atraso ? " · robô atrasado" : foraDoAr ? " · Diário Oficial não respondeu, nova tentativa na próxima rodada" : "");
+      el.classList.toggle("atraso", atraso || foraDoAr); el.hidden = false;
     } catch (e) {}
   }
 

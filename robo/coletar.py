@@ -25,12 +25,20 @@ DADOS = os.path.join(RAIZ, "docs", "dados")
 MANTER_DIAS = 60  # apaga dados mais antigos que isso, para o repositório não crescer
 
 
+class ForaDoAr(Exception):
+    pass
+
+
 def get(url):
     for t in range(4):
         try:
-            r = requests.get(url, headers=UA, timeout=60)
+            r = requests.get(url, headers=UA, timeout=(15, 60))
             r.raise_for_status()
             return r
+        except (requests.ConnectionError, requests.Timeout):
+            if t >= 2:
+                raise ForaDoAr(url)  # site do Diário fora do ar: não adianta insistir agora
+            time.sleep(10 * (t + 1))
         except requests.RequestException:
             if t == 3:
                 raise
@@ -122,6 +130,10 @@ def main(argv):
     for d in datas:
         try:
             coletar_dia(d)
+        except ForaDoAr:
+            print(d, "o site do Diário Oficial não respondeu; tenta de novo na próxima rodada")
+            erros.append(f"{d}: site do Diário Oficial fora do ar")
+            break  # não insiste nos outros dias: a próxima rodada (15 min) tenta de novo
         except Exception as e:  # um dia com problema não impede os outros nem o registro da rodada
             print(d, "ERRO:", str(e)[:300])
             erros.append(f"{d}: {str(e)[:200]}")
@@ -136,8 +148,8 @@ def main(argv):
     st.update({"ultima_coleta": agora, "erros_coleta": erros})
     with open(caminho, "w", encoding="utf-8") as f:
         json.dump(st, f, ensure_ascii=False)
-    if erros:
-        sys.exit(1)  # a rodada aparece como falha no GitHub (os dados bons já foram gravados)
+    for e in erros:  # aviso no GitHub, sem marcar a rodada como falha (evita e-mail a cada 15 min)
+        print(f"::warning::{e}")
 
 
 def coletar_dia(d):
