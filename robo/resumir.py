@@ -72,13 +72,48 @@ def gemini(instrucao, texto):
             time.sleep(20 * (tentativa + 1))
             continue
         r.raise_for_status()
-        return json.loads(r.json()["candidates"][0]["content"]["parts"][0]["text"])
+        texto = r.json()["candidates"][0]["content"]["parts"][0]["text"]
+        try:
+            return json.loads(texto)
+        except json.JSONDecodeError:
+            m = re.search(r"[\[{].*[\]}]", texto, re.S)
+            if m:
+                return json.loads(m.group(0))
+            print("  resposta não-JSON do Gemini:", texto[:300])
+            return {}
     r.raise_for_status()
+
+
+def normalizar(res):
+    """Aceita as várias formas que o modelo às vezes devolve e retorna {id: resumo}."""
+    saida = {}
+    if isinstance(res, dict) and len(res) == 1 and not re.search(r"\d", next(iter(res))) \
+            and isinstance(next(iter(res.values())), (list, dict)):
+        res = next(iter(res.values()))  # ex.: {"resumos": [...]} ou {"atos": {...}}
+    itens = res.items() if isinstance(res, dict) else []
+    if isinstance(res, list):
+        for o in res:
+            if isinstance(o, dict):
+                ident = o.get("id") or o.get("ato") or o.get("ID")
+                txt = o.get("resumo") or o.get("summary") or o.get("texto")
+                if ident is not None and isinstance(txt, str):
+                    saida[re.sub(r"\D", "", str(ident))] = txt
+        return saida
+    for k, v in itens:
+        if isinstance(v, dict):
+            v = v.get("resumo") or v.get("summary") or ""
+        if isinstance(v, str):
+            saida[re.sub(r"\D", "", str(k))] = v
+    return saida
 
 
 def chamar(lote):
     partes = [f"### ATO id={a['id']}\nÓrgão: {' > '.join(a['cam'])}\n{a['txt'][:MAX_CHARS]}" for a in lote]
-    return gemini(INSTRUCAO, "\n\n".join(partes))
+    bruto = gemini(INSTRUCAO, "\n\n".join(partes))
+    res = normalizar(bruto)
+    if not any(str(a["id"]) in res for a in lote):
+        print("  Gemini respondeu sem os ids esperados:", json.dumps(bruto, ensure_ascii=False)[:300])
+    return res
 
 
 def resumir_dia(caminho):
@@ -92,13 +127,28 @@ def resumir_dia(caminho):
         try:
             res = chamar(lote)
         except Exception as e:  # não derruba o robô por causa do resumo
-            print("  falha no Gemini:", str(e)[:200])
+            print("  falha no Gemini:", str(e)[:300])
             break
+        faltam = []
         for a in lote:
             s = res.get(str(a["id"]))
             if isinstance(s, str) and s.strip():
                 a["resumo"] = re.sub(r"\s+", " ", s).strip()[:300]
                 feitos += 1
+            else:
+                faltam.append(a)
+        for a in faltam:  # tenta de novo, um a um
+            time.sleep(4)
+            try:
+                s = chamar([a]).get(str(a["id"]))
+            except Exception as e:
+                print("  falha no Gemini (individual):", str(e)[:200])
+                continue
+            if isinstance(s, str) and s.strip():
+                a["resumo"] = re.sub(r"\s+", " ", s).strip()[:300]
+                feitos += 1
+        if faltam:
+            print(f"  {len(faltam)} ato(s) precisaram de nova tentativa")
         time.sleep(4)  # respeita o limite por minuto do nível gratuito
     with open(caminho, "w", encoding="utf-8") as f:
         json.dump(dia, f, ensure_ascii=False, separators=(",", ":"))

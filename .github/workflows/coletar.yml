@@ -36,7 +36,7 @@ jobs:
           cache-dependency-path: robo/requirements.txt
       - run: pip install -r robo/requirements.txt
       - name: Coletar edição
-        run: python robo/coletar.py ${{ github.event.inputs.data }}
+        run: python -u robo/coletar.py ${{ github.event.inputs.data }}
       - name: Salvar dados coletados (antes da IA)
         run: |
           git config user.name "clipping-bot"
@@ -49,7 +49,7 @@ jobs:
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           GEMINI_MODEL: ${{ vars.GEMINI_MODEL }}
-        run: python robo/resumir.py
+        run: python -u robo/resumir.py
       - name: Salvar resumos
         if: always()
         run: |
