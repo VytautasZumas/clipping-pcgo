@@ -9,14 +9,14 @@ const TERMOS_PADRAO = [
 const ASSUNTOS = [
   ["Aposentadoria/pensão", /aposentadoria|pensao|inatividade|goiasprev/],
   ["Convênio/cooperação", /termo de cooperacao|acordo de cooperacao|convenio/],
-  ["Curso/capacitação", /curso|capacita|ensino a distancia/],
+  ["Curso/capacitação", /\bcursos?\b|capacita|ensino a distancia/],
   ["Vacância", /vacancia/],
   ["Nomeação/posse", /\bnomea|\bposse\b/],
   ["Exoneração", /exonera/],
   ["Gratificação/função", /gratifica/],
   ["Remoção/lotação", /remocao|remove|lotacao|designa/],
   ["Licitação/contrato", /licita|pregao|extrato do contrato|termo aditivo|contratac/],
-  ["Orçamento", /orcamentari|suplementa/],
+  ["Orçamento/crédito", /credito (especial|suplementar|adicional|extraordinario)|orcamentari|suplementa/],
   ["Disciplinar", /sindicancia|processo administrativo disciplinar|\bpad\b|penalidade/],
 ];
 const MESES = "janeiro fevereiro março abril maio junho julho agosto setembro outubro novembro dezembro".split(" ");
