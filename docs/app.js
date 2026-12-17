@@ -206,12 +206,12 @@ function gerarPDF(JsPDF, dia, res, brasao, ant) {
 /* PDF para computador/impressão: A4, várias páginas */
 function gerarPDFA4(JsPDF, dia, res, brasao, ant, fmt) {
   const supl = ant && ant.res && ant.res.length ? ant.res : [];
-  const F = Object.assign({ W: 210, H: 297, M: 18, tit: 12, tre: 10, lnk: 9.5, titulo: 22, max: 420 }, fmt || {});
+  const F = Object.assign({ W: 210, H: 297, M: 15, tit: 10, tre: 9, lnk: 8.5, titulo: 15, max: 420 }, fmt || {});
   const doc = new JsPDF({ unit: "mm", format: [F.W, F.H] });
-  const W = F.W, H = F.H, M = F.M, CW = W - 2 * M, P = 6, TW = CW - 2 * P - 2;
+  const W = F.W, H = F.H, M = F.M, CW = W - 2 * M, P = 4, TW = CW - 2 * P - 2;
   const OURO = [191, 163, 90], PRETO = [10, 10, 10], AZ = [11, 61, 145], CINZA = [93, 102, 115], LINHA = [222, 225, 230];
   const LH = pt => pt * 0.3528 * 1.3;
-  const S = { meta: 8.5, tit: F.tit, tre: F.tre, lnk: F.lnk };
+  const S = { meta: 7.5, tit: F.tit, tre: F.tre, lnk: F.lnk };
   let pag = 1;
   const rodape = () => {
     doc.setFont("helvetica", "normal"); doc.setFontSize(7.5); doc.setTextColor(...CINZA);
@@ -224,48 +224,48 @@ function gerarPDFA4(JsPDF, dia, res, brasao, ant, fmt) {
     doc.setFont("helvetica", "bold"); doc.setFontSize(9); doc.setTextColor(255, 255, 255);
     doc.text(`Clipping DOE-GO · Polícia Civil do Estado de Goiás · ${br(dia.data)}`, M, 7.8);
   };
-  // cabeçalho da 1ª página
-  doc.setFillColor(...PRETO); doc.rect(0, 0, W, 46, "F");
-  doc.setFillColor(...OURO); doc.rect(0, 46, W, 1.2, "F");
+  // cabeçalho da 1ª página (compacto)
+  doc.setFillColor(...PRETO); doc.rect(0, 0, W, 26, "F");
+  doc.setFillColor(...OURO); doc.rect(0, 26, W, 0.8, "F");
   let X = M;
-  if (brasao) { doc.addImage(brasao, "PNG", M, 7, 24, 31.8); X = M + 31; }
+  if (brasao) { doc.addImage(brasao, "PNG", M, 3.5, 14.3, 19); X = M + 18.5; }
   doc.setTextColor(255, 255, 255);
-  doc.setFont("helvetica", "normal"); doc.setFontSize(8.5); doc.text("CLIPPING · DIÁRIO OFICIAL DO ESTADO DE GOIÁS", X, 14);
-  doc.setFont("helvetica", "bold"); doc.setFontSize(F.titulo); doc.text("Polícia Civil do Estado de Goiás", X, 25);
-  doc.setFont("helvetica", "normal"); doc.setFontSize(11); doc.text(`Edição nº ${dia.numero}  ·  ${extenso(dia.data)}`, X, 32.5);
+  doc.setFont("helvetica", "normal"); doc.setFontSize(7); doc.text("CLIPPING · DIÁRIO OFICIAL DO ESTADO DE GOIÁS", X, 8.5);
+  doc.setFont("helvetica", "bold"); doc.setFontSize(F.titulo); doc.text("Polícia Civil do Estado de Goiás", X, 15.5);
+  doc.setFont("helvetica", "normal"); doc.setFontSize(9); doc.text(`Edição nº ${dia.numero}  ·  ${extenso(dia.data)}`, X, 21.5);
   const total = supl.length + res.length;
   const badge = total ? `${total} publicação(ões)` : "Nada encontrado";
-  doc.setFont("helvetica", "bold"); doc.setFontSize(9.5);
-  const bw = doc.getTextWidth(badge) + 8;
-  doc.setFillColor(...OURO); doc.roundedRect(X, 35.8, bw, 6.4, 3.2, 3.2, "F");
-  doc.setTextColor(17, 17, 17); doc.text(badge, X + 4, 40.2);
+  doc.setFont("helvetica", "bold"); doc.setFontSize(8);
+  const bw = doc.getTextWidth(badge) + 6;
+  doc.setFillColor(...OURO); doc.roundedRect(W - M - bw, 18, bw, 5, 2.5, 2.5, "F");
+  doc.setTextColor(17, 17, 17); doc.text(badge, W - M - bw + 3, 21.5);
   rodape();
-  let y = 55;
+  let y = 33;
   const novaPagina = () => { doc.addPage(); pag++; miniCab(); rodape(); y = 20; };
 
   if (res.length) {
     const td = pdfSafe(dia.destaque || destaqueSimples(res));
-    doc.setFont("helvetica", "bold"); doc.setFontSize(12);
+    doc.setFont("helvetica", "bold"); doc.setFontSize(10);
     const linhas = doc.splitTextToSize(td, CW - 2 * P);
-    const h = P + LH(S.meta) + 1 + LH(12) * linhas.length + P - 3;
+    const h = P + LH(S.meta) + 1 + LH(10) * linhas.length + P - 3;
     doc.setFillColor(255, 248, 225); doc.setDrawColor(...OURO); doc.setLineWidth(0.5);
     doc.roundedRect(M, y, CW, h, 2.5, 2.5, "FD");
     let yy = y + P + LH(S.meta) * 0.8;
     doc.setFontSize(S.meta); doc.setTextColor(150, 120, 40); doc.text("DESTAQUE DO DIA", M + P, yy);
-    yy += LH(S.meta) + 1; doc.setFontSize(12); doc.setTextColor(17, 17, 17); doc.text(linhas, M + P, yy);
-    y += h + 6;
+    yy += LH(S.meta) + 1; doc.setFontSize(10); doc.setTextColor(17, 17, 17); doc.text(linhas, M + P, yy);
+    y += h + 5;
   } else if (!supl.length) {
     doc.setFont("helvetica", "normal"); doc.setFontSize(12); doc.setTextColor(...CINZA);
     doc.text("Nenhuma publicação relacionada aos termos de busca nesta edição.", W / 2, 80, { align: "center" });
   }
   const secao = (t1, t2) => {
     if (y + 30 > H - 18) novaPagina();
-    doc.setFont("helvetica", "bold"); doc.setFontSize(11); doc.setTextColor(17, 17, 17);
+    doc.setFont("helvetica", "bold"); doc.setFontSize(9.5); doc.setTextColor(17, 17, 17);
     doc.text(t1, M + 1, y + 5); const w1 = doc.getTextWidth(t1);
-    doc.setFont("helvetica", "normal"); doc.setFontSize(9); doc.setTextColor(...CINZA);
+    doc.setFont("helvetica", "normal"); doc.setFontSize(8); doc.setTextColor(...CINZA);
     doc.text(t2, M + 1 + w1 + 4, y + 5);
-    doc.setFillColor(...OURO); doc.rect(M, y + 7.5, CW, 0.6, "F");
-    y += 12;
+    doc.setFillColor(...OURO); doc.rect(M, y + 7, CW, 0.5, "F");
+    y += 10;
   };
   const lista = [...supl, ...res];
   lista.forEach((r, i) => {
@@ -297,7 +297,7 @@ function gerarPDFA4(JsPDF, dia, res, brasao, ant, fmt) {
     const lt = "Abrir publicação oficial >";
     doc.textWithLink(lt, x, yy, { url: r.link });
     doc.setDrawColor(...AZ); doc.setLineWidth(0.25); doc.line(x, yy + 0.8, x + doc.getTextWidth(lt), yy + 0.8);
-    y += h + 4;
+    y += h + 3;
   });
   if (supl.length && !res.length) {
     secao("EDIÇÃO DE HOJE", br(dia.data));
