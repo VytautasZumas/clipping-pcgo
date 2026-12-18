@@ -61,7 +61,7 @@ function filtrar(dia, termos) {
     if (fim < plano.length) fim = plano.lastIndexOf(" ", fim);
     const trecho = (ini > 0 ? "… " : "") + plano.slice(ini, fim).trim() + (fim < plano.length ? " …" : "");
     res.push({
-      ato: tituloAto(a), assunto: assunto(a), orgao: orgao(a.cam), pag: a.pag, sup: a.sup,
+      id: String(a.id), ato: tituloAto(a), assunto: assunto(a), orgao: orgao(a.cam), pag: a.pag, sup: a.sup,
       trecho, resumo: a.resumo || "", termos: achados,
       link: `${BASE}/apifront/portal/edicoes/imprimir_materia/${a.id}/${a.ed}`,
       linkEdicao: `${BASE}/portal/visualizacoes/html/${a.ed}/#e:${a.ed}/#m:${a.id}`,
@@ -359,6 +359,30 @@ if (typeof document !== "undefined") {
   try { termos = JSON.parse(localStorage.getItem(CHAVE)) || TERMOS_PADRAO.slice(); } catch (e) { termos = TERMOS_PADRAO.slice(); }
   const salvar = () => { try { localStorage.setItem(CHAVE, JSON.stringify(termos)); } catch (e) {} };
 
+  /* Publicações tiradas do clipping: guardadas por edição (data), só neste aparelho */
+  const CHAVE_OC = "clipping-pcgo-ocultos";
+  let ocultos = {}, verOcultos = true;
+  try { ocultos = JSON.parse(localStorage.getItem(CHAVE_OC)) || {}; } catch (e) { ocultos = {}; }
+  const ocSet = () => new Set(ocultos[dia.data] || []);
+  function alternarOculto(id) {
+    const s = ocSet(); s.has(id) ? s.delete(id) : s.add(id);
+    if (s.size) ocultos[dia.data] = [...s]; else delete ocultos[dia.data];
+    // limpa marcações de edições com mais de 15 dias
+    const lim = new Date(Date.now() - 15 * 864e5).toISOString().slice(0, 10);
+    for (const d of Object.keys(ocultos)) if (d < lim) delete ocultos[d];
+    try { localStorage.setItem(CHAVE_OC, JSON.stringify(ocultos)); } catch (e) {}
+    render();
+  }
+  /* O que vai para o PDF e o texto: sem as marcadas; destaque refeito se tirou alguma */
+  function selecao() {
+    const s = ocSet(), vis = r => !s.has(r.id);
+    const resV = res.filter(vis);
+    const antV = ant ? { ...ant, res: ant.res.filter(vis) } : null;
+    const tirouHoje = resV.length < res.length;
+    const diaV = tirouHoje ? { ...dia, destaque: "" } : dia;
+    return { diaV, resV, antV };
+  }
+
   function destacar(t) {
     let h = esc(t); const hn = norm(h); const spans = [];
     for (const termo of termos.map(norm)) { let i = hn.indexOf(termo); while (termo && i >= 0) { spans.push([i, i + termo.length]); i = hn.indexOf(termo, i + 1); } }
@@ -394,17 +418,33 @@ if (typeof document !== "undefined") {
     const hoje = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(new Date());
     const aviso = dia.data !== hoje && datas[0] === dia.data
       ? `<div class="aviso">⚠️ A edição de hoje (${br(hoje)}) ainda não saiu ou não foi coletada. Você está vendo a de ${br(dia.data)}.</div>` : "";
-    $("resumo").innerHTML = aviso + (res.length ? `<div class="destaque"><span>Destaque do dia</span>${esc(dia.destaque || destaqueSimples(res))}</div>` : "") + esc(`${res.length} publicação(ões) entre ${dia.atos.length} atos da edição.`);
-    const card = r => `<article class="card">
-      <div class="org"><span class="tag">${esc(r.assunto)}</span>${esc(r.orgao)}${r.pag ? " · pág. " + esc(r.pag) : ""}${r.sup ? " · Suplemento" : ""}</div>
+    const oc = ocSet(), { diaV, resV, antV } = selecao();
+    const nOc = [...supl, ...res].filter(r => oc.has(r.id)).length;
+    $("resumo").innerHTML = aviso + (resV.length ? `<div class="destaque"><span>Destaque do dia</span>${esc(diaV.destaque || destaqueSimples(resV))}</div>` : "")
+      + esc(`${resV.length + (antV ? antV.res.length : 0)} publicação(ões) no clipping, entre ${dia.atos.length} atos da edição.`)
+      + (nOc ? ` <span class="ocultas">${nOc} fora do clipping · <button type="button" class="link-oc" id="verOc">${verOcultos ? "esconder" : "mostrar"}</button></span>` : "");
+    const card = r => {
+      const fora = oc.has(r.id);
+      if (fora && !verOcultos) return "";
+      return `<article class="card${fora ? " fora" : ""}">
+      <button type="button" class="olho" data-oc="${esc(r.id)}" aria-pressed="${fora}" title="${fora ? "Voltar para o clipping" : "Tirar do clipping (PDF e texto)"}" aria-label="${fora ? "Voltar para o clipping" : "Tirar do clipping"}">${fora ? "🙈" : "👁"}</button>
+      <div class="org">${fora ? `<span class="tag tag-fora">fora do clipping</span>` : ""}<span class="tag">${esc(r.assunto)}</span>${esc(r.orgao)}${r.pag ? " · pág. " + esc(r.pag) : ""}${r.sup ? " · Suplemento" : ""}</div>
       <div class="ato">${esc(r.ato)}</div>
       ${r.resumo ? `<p class="resumo-ia"><span>Resumo automático</span>${esc(r.resumo)}</p>` : ""}
       <p class="trecho">${destacar(r.trecho)}</p>
       <a href="${esc(r.link)}" target="_blank" rel="noopener">Abrir publicação oficial ↗</a> <a class="sec" href="${esc(r.linkEdicao)}" target="_blank" rel="noopener">ver na edição</a></article>`;
+    };
     const blocoSupl = supl.length ? `<h2 class="secao">🌙 Saiu depois do último clipping <small>Suplemento de ${br(ant.data)}</small></h2>${supl.map(card).join("")}<h2 class="secao">Edição de hoje <small>${br(dia.data)}</small></h2>` : "";
     $("lista").innerHTML = blocoSupl + (res.length ? res.map(card).join("")
       : `<div class="vazio">Nenhuma publicação com esses termos nesta edição.</div>`);
   }
+
+  $("lista").addEventListener("click", e => {
+    const b = e.target.closest("button[data-oc]"); if (b) alternarOculto(b.dataset.oc);
+  });
+  $("resumo").addEventListener("click", e => {
+    if (e.target.id === "verOc") { verOcultos = !verOcultos; render(); }
+  });
 
   async function carregar(data) {
     $("lista").innerHTML = `<div class="vazio">Carregando edição de ${br(data)}…</div>`;
@@ -432,7 +472,8 @@ if (typeof document !== "undefined") {
   async function baixarPDF(formato) {
     if (!dia) return;
     const J = window.jspdf.jsPDF, b = await brasaoDataURL();
-    const doc = formato === "celular" ? gerarPDF(J, dia, res, b, ant) : gerarPDFA4(J, dia, res, b, ant);
+    const { diaV, resV, antV } = selecao();
+    const doc = formato === "celular" ? gerarPDF(J, diaV, resV, b, antV) : gerarPDFA4(J, diaV, resV, b, antV);
     // ex.: clipping-pcgo-2026-12-16-edicao-24927-celular.pdf
     const nome = `clipping-pcgo-${dia.data}-edicao-${dia.numero}-${formato}.pdf`;
     const arquivo = new File([doc.output("blob")], nome, { type: "application/pdf" });
@@ -446,7 +487,7 @@ if (typeof document !== "undefined") {
 
   $("copiar").addEventListener("click", async () => {
     if (!dia) return; const b = $("copiar");
-    try { await navigator.clipboard.writeText(textoWhatsApp(dia, res, ant)); b.textContent = "Copiado ✓"; }
+    try { await navigator.clipboard.writeText((({ diaV, resV, antV }) => textoWhatsApp(diaV, resV, antV))(selecao())); b.textContent = "Copiado ✓"; }
     catch (e) { b.textContent = "Não foi possível copiar"; }
     setTimeout(() => (b.textContent = "Copiar texto"), 2500);
   });
