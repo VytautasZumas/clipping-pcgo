@@ -1,0 +1,13 @@
+{
+  "_leia": "Regras do clipping, usadas pela página (app.js) e pelo robô da IA (resumir.py). Expressões aplicadas ao texto sem acentos, em minúsculas.",
+  "versao": 2,
+  "termos_padrao": ["Polícia Civil", "Policial Civil", "Policiais Civis", "PCGO", "PC/GO", "Delegacia-Geral", "Delegacia Geral", "DGPC",
+    "Delegado de Polícia", "Delegada de Polícia", "Delegados de Polícia",
+    "Agente de Polícia", "Agentes de Polícia", "Escrivão de Polícia", "Escrivães de Polícia",
+    "Papiloscopista", "Polícia Judiciária"],
+  "normas": ["Leis Ordinárias", "Leis Complementares", "Emendas Constitucionais", "Decretos Numerados"],
+  "verbas": "\\bac ?[1-5]\\b|ajuda de custo|lei n?[o.º]? ?15\\.949|servico extraordinario|auxilio[- ]alimentacao|adicional noturno|insalubridade|periculosidade|gratificac|\\bbonus\\b|produtividade|\\bdiarias\\b|\\bsubsidio|data[- ]base|revisao geral anual|abono de permanencia|licenca[- ]premio|ipasgo",
+  "temas_normas": "seguranca publica|\\bpolicia|\\bpoliciais?\\b|\\bpenal\\b|penitenciari|prisional|\\bcrimes?\\b|criminal|servidor(es)? publicos?|servidores? (civis|efetivos)|regime proprio de previdencia|goiasprev|estatuto dos servidores",
+  "excluir_normas": "titulo de cidadania|utilidade publica|denominacao|denomina o |patrimonio cultural|desapropria|interesse social|luto oficial|medalha",
+  "contexto_verbas": "policia civil|policial civil|policiais civis|pcgo|pc/go|delegacia[- ]geral|dgpc|delegad[oa]s? de policia|agentes? de policia|escriva(o|es) de policia|papiloscopista|policia judiciaria|seguranca publica"
+}

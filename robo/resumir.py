@@ -14,7 +14,6 @@ import os
 import re
 import sys
 import time
-import unicodedata
 
 import requests
 
@@ -25,11 +24,9 @@ MODELO = os.environ.get("GEMINI_MODEL", "").strip() or "gemini-flash-lite-latest
 LOTE = 6           # atos por chamada (lotes menores = resposta não corta)
 MAX_CHARS = 5000   # texto de cada ato enviado ao modelo
 
-# Mesmos termos padrão da página (docs/app.js). Só os atos que batem aqui são resumidos.
-TERMOS = ["Polícia Civil", "PCGO", "PC/GO", "Delegacia-Geral", "Delegacia Geral", "DGPC",
-          "Delegado de Polícia", "Delegada de Polícia", "Delegados de Polícia",
-          "Agente de Polícia", "Agentes de Polícia", "Escrivão de Polícia", "Escrivães de Polícia",
-          "Papiloscopista", "Polícia Judiciária"]
+# Mesmas regras da página (docs/regras.json): termos, legislação estadual e verbas.
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from regras import classificar  # noqa: E402
 
 INSTRUCAO = (
     "Você recebe atos publicados no Diário Oficial do Estado de Goiás. Para CADA ato, escreva um resumo "
@@ -40,20 +37,12 @@ INSTRUCAO = (
 )
 
 
-def norm(s):
-    return "".join(c for c in unicodedata.normalize("NFD", s) if unicodedata.category(c) != "Mn").lower()
-
-
-TN = [norm(t) for t in TERMOS]
-
-
 def relevante(a):
-    alvo = norm(" ".join(a["cam"]) + " " + a["tit"] + " " + re.sub(r"\s+", " ", a.get("txt", "")))
-    return any(t in alvo for t in TN)
+    return classificar(a) is not None
 
 
 INSTRUCAO_DESTAQUE = (
-    "Você recebe os resumos dos atos do Diário Oficial de Goiás de um dia, todos ligados à Polícia Civil. "
+    "Você recebe os resumos dos atos do Diário Oficial de Goiás de um dia, ligados à Polícia Civil, à segurança pública ou à legislação e verbas dos servidores. "
     "Escreva o DESTAQUE DO DIA: uma ou duas frases curtas (máximo 240 caracteres) começando com 'Hoje:', "
     "agrupando e contando os atos por tipo (ex.: aposentadorias, nomeações, portarias da DGPC). "
     "Use só o que está nos resumos. Responda apenas com JSON: {\"destaque\": \"...\"}."

@@ -1,7 +1,8 @@
 /* Clipping DOE-GO · Polícia Civil — página que filtra os atos do dia e gera o PDF */
 const BASE = "https://diariooficial.abc.go.gov.br";
-const TERMOS_PADRAO = [
-  "Polícia Civil", "PCGO", "PC/GO", "Delegacia-Geral", "Delegacia Geral", "DGPC",
+// reserva: a lista oficial está em regras.json (carregada ao abrir a página)
+let TERMOS_PADRAO = [
+  "Polícia Civil", "Policial Civil", "Policiais Civis", "PCGO", "PC/GO", "Delegacia-Geral", "Delegacia Geral", "DGPC",
   "Delegado de Polícia", "Delegada de Polícia", "Delegados de Polícia",
   "Agente de Polícia", "Agentes de Polícia", "Escrivão de Polícia", "Escrivães de Polícia",
   "Papiloscopista", "Polícia Judiciária"
@@ -16,6 +17,7 @@ const ASSUNTOS = [
   ["Gratificação/função", /gratifica/],
   ["Remoção/lotação", /remocao|remove|lotacao|designa/],
   ["Licitação/contrato", /licita|pregao|extrato do contrato|termo aditivo|contratac/],
+  ["Verbas/benefícios", /ajuda de custo|\bac ?[1-5]\b|servico extraordinario|auxilio[- ]alimentacao|adicional noturno|insalubridade|periculosidade|\bbonus\b|\bdiarias\b|\bsubsidio|data[- ]base|revisao geral anual|abono de permanencia|licenca[- ]premio|ipasgo/],
   ["Orçamento/crédito", /credito (especial|suplementar|adicional|extraordinario)|orcamentari|suplementa/],
   ["Disciplinar", /sindicancia|processo administrativo disciplinar|\bpad\b|penalidade/],
 ];
@@ -44,7 +46,16 @@ function assunto(a) {
   return "Outros atos";
 }
 
-/* Filtra os atos do dia pelos termos. Devolve lista de resultados prontos para exibir. */
+/* Regras compartilhadas com o robô (docs/regras.json): legislação estadual e verbas */
+let RG = null;
+function usarRegras(j) {
+  RG = { normas: new Set(j.normas), verbas: new RegExp(j.verbas), temas: new RegExp(j.temas_normas),
+         excluir: new RegExp(j.excluir_normas), contexto: new RegExp(j.contexto_verbas) };
+}
+const TIPO_NORMA = { "Leis Ordinárias": "Lei", "Leis Complementares": "Lei Complementar", "Emendas Constitucionais": "Emenda Constitucional", "Decretos Numerados": "Decreto" };
+
+/* Filtra os atos do dia. Entra: o que bate nos termos; leis/decretos/emendas de interesse
+   (vão para "Legislação estadual", campo leg); e atos com verbas dos servidores que citam a PC ou a SSP. */
 function filtrar(dia, termos) {
   const tn = termos.map(norm).filter(Boolean);
   const res = [];
@@ -52,17 +63,27 @@ function filtrar(dia, termos) {
     const plano = (a.txt || "").replace(/\s+/g, " ");
     const alvo = norm(a.cam.join(" ") + " " + a.tit + " " + plano);
     const achados = tn.filter(t => alvo.includes(t));
-    if (!achados.length) continue;
+    const eNorma = !!RG && RG.normas.has(a.cam[a.cam.length - 1]);
+    let leg = false, verba = null;
+    if (RG) {
+      const mv = alvo.match(RG.verbas);
+      if (eNorma) {
+        const cabeca = norm((a.tit + " " + (a.txt || "").slice(0, 350)).replace(/\s+/g, " "));
+        leg = achados.length > 0 || (!RG.excluir.test(cabeca) && (!!mv || RG.temas.test(alvo)));
+      } else if (!achados.length && mv && RG.contexto.test(alvo)) verba = mv[0];
+    }
+    if (!achados.length && !leg && !verba) continue;
     const pn = norm(plano);
-    let pos = Math.min(...tn.map(t => pn.indexOf(t)).filter(i => i >= 0));
+    const busca = achados.length ? tn : verba ? [verba] : [];
+    let pos = Math.min(...busca.map(t => pn.indexOf(t)).filter(i => i >= 0));
     if (!isFinite(pos)) pos = 0;
     let ini = Math.max(0, pos - 160), fim = Math.min(plano.length, pos + 300);
     if (ini > 0) ini = plano.indexOf(" ", ini) + 1;
     if (fim < plano.length) fim = plano.lastIndexOf(" ", fim);
     const trecho = (ini > 0 ? "… " : "") + plano.slice(ini, fim).trim() + (fim < plano.length ? " …" : "");
     res.push({
-      id: String(a.id), ato: tituloAto(a), assunto: assunto(a), orgao: orgao(a.cam), pag: a.pag, sup: a.sup,
-      trecho, resumo: a.resumo || "", termos: achados,
+      id: String(a.id), ato: tituloAto(a), assunto: leg ? TIPO_NORMA[a.cam[a.cam.length - 1]] : assunto(a), orgao: orgao(a.cam), pag: a.pag, sup: a.sup,
+      trecho, resumo: a.resumo || "", termos: achados, leg,
       link: `${BASE}/apifront/portal/edicoes/imprimir_materia/${a.id}/${a.ed}`,
       linkEdicao: `${BASE}/portal/visualizacoes/html/${a.ed}/#e:${a.ed}/#m:${a.id}`,
       daPC: norm(a.cam.join(" ")).includes("policia civil"),
@@ -70,6 +91,16 @@ function filtrar(dia, termos) {
   }
   res.sort((x, y) => (y.daPC - x.daPC));
   return res;
+}
+
+/* Monta a sequência do clipping: legislação estadual, suplemento da véspera e edição de hoje */
+function secoes(dia, res, ant) {
+  const leg = (ant && ant.leg) || [], supl = (ant && ant.res) || [], out = [];
+  leg.forEach((r, i) => out.push({ r, sec: i ? null : ["LEGISLAÇÃO ESTADUAL", "Leis, decretos e emendas de interesse"] }));
+  supl.forEach((r, i) => out.push({ r, sec: i ? null : ["SAIU DEPOIS DO ÚLTIMO CLIPPING", `Suplemento de ${br(ant.data)}`] }));
+  const comBlocos = out.length > 0;
+  res.forEach((r, i) => out.push({ r, sec: i || !comBlocos ? null : ["EDIÇÃO DE HOJE", br(dia.data)] }));
+  return { itens: out, semHoje: comBlocos && !res.length };
 }
 
 /* ---------- PDF (jsPDF) ---------- */
@@ -89,8 +120,8 @@ function gerarPDF(JsPDF, dia, res, brasao, ant) {
   // 1ª passada: mede tudo para saber a altura total da página
   const med = new JsPDF({ unit: "mm", format: [W, 300] });
   // atos do suplemento da véspera (saíram depois do último clipping) vêm primeiro
-  const supl = ant && ant.res && ant.res.length ? ant.res : [];
-  const lista = [...supl, ...res];
+  const { itens, semHoje } = secoes(dia, res, ant);
+  const lista = itens.map(x => x.r);
   const SH = 14; // altura do título de seção
   const blocos = lista.map((r, i) => {
     med.setFont("helvetica", "bold"); med.setFontSize(S.meta);
@@ -104,12 +135,9 @@ function gerarPDF(JsPDF, dia, res, brasao, ant) {
     const tre = med.splitTextToSize(tr, TW);
     const rot = r.resumo ? 1 : 0; // linha "Resumo automático"
     const h = P + LH(S.meta) * (1 + meta.length) + 1.5 + LH(S.tit) * tit.length + 1.5 + LH(S.tre) * tre.length + 2 + 10 + P + rot * LH(S.meta);
-    let sec = null;
-    if (supl.length && i === 0) sec = ["SAIU DEPOIS DO ÚLTIMO CLIPPING", `Suplemento de ${br(ant.data)}`];
-    if (supl.length && i === supl.length) sec = ["EDIÇÃO DE HOJE", br(dia.data)];
+    const sec = itens[i].sec;
     return { r, tag, meta, tit, tre, h, rot, sec };
   });
-  const semHoje = supl.length && !res.length;
   const corpo = (blocos.length ? blocos.reduce((s, b) => s + b.h + 4 + (b.sec ? SH : 0), 0) : 40) + (semHoje ? SH + 12 : 0);
   // "Destaque do dia": resumo geral no topo (gerado pelo robô com IA, quando houver)
   let dest = null, dH = 0;
@@ -205,7 +233,7 @@ function gerarPDF(JsPDF, dia, res, brasao, ant) {
 
 /* PDF para computador/impressão: A4, várias páginas */
 function gerarPDFA4(JsPDF, dia, res, brasao, ant, fmt) {
-  const supl = ant && ant.res && ant.res.length ? ant.res : [];
+  const { itens, semHoje } = secoes(dia, res, ant);
   const F = Object.assign({ W: 210, H: 297, M: 15, tit: 10, tre: 9, lnk: 8.5, titulo: 15, max: 420 }, fmt || {});
   const doc = new JsPDF({ unit: "mm", format: [F.W, F.H] });
   const W = F.W, H = F.H, M = F.M, CW = W - 2 * M, P = 4, TW = CW - 2 * P - 2;
@@ -233,7 +261,7 @@ function gerarPDFA4(JsPDF, dia, res, brasao, ant, fmt) {
   doc.setFont("helvetica", "normal"); doc.setFontSize(7); doc.text("CLIPPING · DIÁRIO OFICIAL DO ESTADO DE GOIÁS", X, 8.5);
   doc.setFont("helvetica", "bold"); doc.setFontSize(F.titulo); doc.text("Polícia Civil do Estado de Goiás", X, 15.5);
   doc.setFont("helvetica", "normal"); doc.setFontSize(9); doc.text(`Edição nº ${dia.numero}  ·  ${extenso(dia.data)}`, X, 21.5);
-  const total = supl.length + res.length;
+  const total = itens.length;
   const badge = total ? `${total} publicação(ões)` : "Nada encontrado";
   doc.setFont("helvetica", "bold"); doc.setFontSize(8);
   const bw = doc.getTextWidth(badge) + 6;
@@ -254,7 +282,7 @@ function gerarPDFA4(JsPDF, dia, res, brasao, ant, fmt) {
     doc.setFontSize(S.meta); doc.setTextColor(150, 120, 40); doc.text("DESTAQUE DO DIA", M + P, yy);
     yy += LH(S.meta) + 1; doc.setFontSize(10); doc.setTextColor(17, 17, 17); doc.text(linhas, M + P, yy);
     y += h + 5;
-  } else if (!supl.length) {
+  } else if (!itens.length) {
     doc.setFont("helvetica", "normal"); doc.setFontSize(12); doc.setTextColor(...CINZA);
     doc.text("Nenhuma publicação relacionada aos termos de busca nesta edição.", W / 2, 80, { align: "center" });
   }
@@ -267,10 +295,8 @@ function gerarPDFA4(JsPDF, dia, res, brasao, ant, fmt) {
     doc.setFillColor(...OURO); doc.rect(M, y + 7, CW, 0.5, "F");
     y += 10;
   };
-  const lista = [...supl, ...res];
-  lista.forEach((r, i) => {
-    if (supl.length && i === 0) secao("SAIU DEPOIS DO ÚLTIMO CLIPPING", `Suplemento de ${br(ant.data)}`);
-    if (supl.length && i === supl.length) secao("EDIÇÃO DE HOJE", br(dia.data));
+  itens.forEach(({ r, sec }, i) => {
+    if (sec) secao(...sec);
     doc.setFont("helvetica", "normal"); doc.setFontSize(S.meta);
     const meta = pdfSafe(`${r.assunto}  ·  ${r.orgao}${r.pag ? " · pág. " + r.pag : ""}${r.sup ? " · Suplemento" : ""}`);
     doc.setFont("helvetica", "bold"); doc.setFontSize(S.tit);
@@ -299,7 +325,7 @@ function gerarPDFA4(JsPDF, dia, res, brasao, ant, fmt) {
     doc.setDrawColor(...AZ); doc.setLineWidth(0.25); doc.line(x, yy + 0.8, x + doc.getTextWidth(lt), yy + 0.8);
     y += h + 3;
   });
-  if (supl.length && !res.length) {
+  if (semHoje) {
     secao("EDIÇÃO DE HOJE", br(dia.data));
     doc.setFont("helvetica", "normal"); doc.setFontSize(10.5); doc.setTextColor(...CINZA);
     doc.text("Nenhuma publicação nesta edição.", M + 1, y + 4);
@@ -314,7 +340,7 @@ function destaqueSimples(res) {
   const c = {}; res.forEach(r => (c[r.assunto] = (c[r.assunto] || 0) + 1));
   const nomes = { "Aposentadoria/pensão": ["aposentadoria/pensão", "aposentadorias/pensões"], "Curso/capacitação": ["ato de curso/capacitação", "atos de curso/capacitação"],
     "Nomeação/posse": ["nomeação/posse", "nomeações/posses"], "Exoneração": ["exoneração", "exonerações"], "Gratificação/função": ["ato de gratificação", "atos de gratificação"],
-    "Remoção/lotação": ["remoção/lotação", "remoções/lotações"], "Licitação/contrato": ["licitação/contrato", "licitações/contratos"], "Orçamento/crédito": ["ato de orçamento/crédito", "atos de orçamento/crédito"],
+    "Remoção/lotação": ["remoção/lotação", "remoções/lotações"], "Licitação/contrato": ["licitação/contrato", "licitações/contratos"], "Verbas/benefícios": ["ato sobre verbas/benefícios", "atos sobre verbas/benefícios"], "Lei": ["lei", "leis"], "Decreto": ["decreto", "decretos"], "Orçamento/crédito": ["ato de orçamento/crédito", "atos de orçamento/crédito"],
     "Disciplinar": ["ato disciplinar", "atos disciplinares"], "Convênio/cooperação": ["convênio/cooperação", "convênios/cooperações"], "Vacância": ["vacância", "vacâncias"], "Outros atos": ["outro ato", "outros atos"] };
   const partes = Object.entries(c).sort((a, b) => b[1] - a[1]).map(([k, n]) => `${n} ${(nomes[k] || [k, k])[n > 1 ? 1 : 0]}`);
   return "Hoje: " + (partes.length > 1 ? partes.slice(0, -1).join(", ") + " e " + partes.at(-1) : partes[0]) + ".";
@@ -322,7 +348,8 @@ function destaqueSimples(res) {
 
 function textoWhatsApp(dia, res, ant) {
   const curto = (t, n) => (t.length > n ? t.slice(0, t.lastIndexOf(" ", n)) + "…" : t);
-  const supl = ant && ant.res && ant.res.length ? ant.res : [];
+  const { itens, semHoje } = secoes(dia, res, ant);
+  const EMO = { "LEGISLAÇÃO ESTADUAL": "📜", "SAIU DEPOIS DO ÚLTIMO CLIPPING": "🌙", "EDIÇÃO DE HOJE": "📰" };
   const L = [
     "📰 *CLIPPING DOE-GO*",
     "*Polícia Civil do Estado de Goiás*",
@@ -338,18 +365,18 @@ function textoWhatsApp(dia, res, ant) {
   };
   if (res.length) L.push(`📌 *Destaque do dia:* ${dia.destaque || destaqueSimples(res)}`, "");
   let n = 0;
-  if (supl.length) {
-    L.push(`🌙 *SAIU DEPOIS DO ÚLTIMO CLIPPING* (suplemento de ${br(ant.data)})`, "");
-    supl.forEach(r => item(r, ++n));
-    L.push(`📰 *EDIÇÃO DE HOJE* (${br(dia.data)})`, "");
-  }
-  if (!res.length) L.push(supl.length ? "Nenhuma publicação nesta edição." : "Nenhuma publicação relacionada à Polícia Civil nesta edição.", "");
-  res.forEach(r => item(r, ++n));
+  itens.forEach(({ r, sec }) => {
+    if (sec) L.push(`${EMO[sec[0]] || "▪️"} *${sec[0]}* (${sec[1]})`, "");
+    item(r, ++n);
+  });
+  if (semHoje) L.push(`📰 *EDIÇÃO DE HOJE* (${br(dia.data)})`, "", "Nenhuma publicação nesta edição.", "");
+  if (!itens.length) L.push("Nenhuma publicação relacionada à Polícia Civil nesta edição.", "");
   L.push("━━━━━━━━━━", "_Gerado automaticamente a partir do Diário Oficial. Confira sempre o texto oficial._");
   return L.join("\n");
 }
 
-if (typeof module !== "undefined") module.exports = { filtrar, gerarPDF, gerarPDFA4, textoWhatsApp, destaqueSimples };
+if (typeof module !== "undefined") { try { usarRegras(require("./regras.json")); } catch (e) {} }
+if (typeof module !== "undefined") module.exports = { secoes, usarRegras, filtrar, gerarPDF, gerarPDFA4, textoWhatsApp, destaqueSimples };
 
 /* ---------- Interface ---------- */
 if (typeof document !== "undefined") {
@@ -377,7 +404,7 @@ if (typeof document !== "undefined") {
   function selecao() {
     const s = ocSet(), vis = r => !s.has(r.id);
     const resV = res.filter(vis);
-    const antV = ant ? { ...ant, res: ant.res.filter(vis) } : null;
+    const antV = ant ? { ...ant, res: ant.res.filter(vis), leg: ant.leg.filter(vis) } : null;
     const tirouHoje = resV.length < res.length;
     const diaV = tirouHoje ? { ...dia, destaque: "" } : dia;
     return { diaV, resV, antV };
@@ -410,18 +437,19 @@ if (typeof document !== "undefined") {
   function render() {
     chips();
     if (!dia) return;
-    res = filtrar(dia, termos);
-    ant = anterior ? { data: anterior.data, res: filtrar(anterior, termos).filter(r => r.sup) } : null;
-    const supl = ant ? ant.res : [];
+    const todos = filtrar(dia, termos);
+    res = todos.filter(r => !r.leg);
+    const antTodos = anterior ? filtrar(anterior, termos).filter(r => r.sup) : [];
+    ant = { data: anterior ? anterior.data : null, res: antTodos.filter(r => !r.leg), leg: [...todos.filter(r => r.leg), ...antTodos.filter(r => r.leg)] };
     $("sub").textContent = `Edição nº ${dia.numero} · ${extenso(dia.data)}`;
     // aviso para não mandar a edição de ontem achando que é a de hoje
     const hoje = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(new Date());
     const aviso = dia.data !== hoje && datas[0] === dia.data
       ? `<div class="aviso">⚠️ A edição de hoje (${br(hoje)}) ainda não saiu ou não foi coletada. Você está vendo a de ${br(dia.data)}.</div>` : "";
     const oc = ocSet(), { diaV, resV, antV } = selecao();
-    const nOc = [...supl, ...res].filter(r => oc.has(r.id)).length;
+    const nOc = [...ant.leg, ...ant.res, ...res].filter(r => oc.has(r.id)).length;
     $("resumo").innerHTML = aviso + (resV.length ? `<div class="destaque"><span>Destaque do dia</span>${esc(diaV.destaque || destaqueSimples(resV))}</div>` : "")
-      + esc(`${resV.length + (antV ? antV.res.length : 0)} publicação(ões) no clipping, entre ${dia.atos.length} atos da edição.`)
+      + esc(`${resV.length + antV.res.length + antV.leg.length} publicação(ões) no clipping, entre ${dia.atos.length} atos da edição.`)
       + (nOc ? ` <span class="ocultas">${nOc} fora do clipping · <button type="button" class="link-oc" id="verOc">${verOcultos ? "esconder" : "mostrar"}</button></span>` : "");
     const card = r => {
       const fora = oc.has(r.id);
@@ -434,9 +462,11 @@ if (typeof document !== "undefined") {
       <p class="trecho">${destacar(r.trecho)}</p>
       <a href="${esc(r.link)}" target="_blank" rel="noopener">Abrir publicação oficial ↗</a> <a class="sec" href="${esc(r.linkEdicao)}" target="_blank" rel="noopener">ver na edição</a></article>`;
     };
-    const blocoSupl = supl.length ? `<h2 class="secao">🌙 Saiu depois do último clipping <small>Suplemento de ${br(ant.data)}</small></h2>${supl.map(card).join("")}<h2 class="secao">Edição de hoje <small>${br(dia.data)}</small></h2>` : "";
-    $("lista").innerHTML = blocoSupl + (res.length ? res.map(card).join("")
-      : `<div class="vazio">Nenhuma publicação com esses termos nesta edição.</div>`);
+    const ICO = { "LEGISLAÇÃO ESTADUAL": "📜 Legislação estadual", "SAIU DEPOIS DO ÚLTIMO CLIPPING": "🌙 Saiu depois do último clipping", "EDIÇÃO DE HOJE": "Edição de hoje" };
+    const { itens, semHoje } = secoes(dia, res, ant);
+    $("lista").innerHTML = itens.map(({ r, sec }) => (sec ? `<h2 class="secao">${ICO[sec[0]]} <small>${esc(sec[1])}</small></h2>` : "") + card(r)).join("")
+      + (semHoje ? `<h2 class="secao">Edição de hoje <small>${br(dia.data)}</small></h2><div class="vazio">Nenhuma publicação nesta edição.</div>` : "")
+      + (itens.length ? "" : `<div class="vazio">Nenhuma publicação com esses termos nesta edição.</div>`);
   }
 
   $("lista").addEventListener("click", e => {
@@ -506,7 +536,25 @@ if (typeof document !== "undefined") {
     } catch (e) {}
   }
 
+  // termos novos que entram também para quem já tinha salvo a própria lista
+  const NOVOS = { 2: ["Policial Civil", "Policiais Civis"] };
+  function migrarTermos(versao) {
+    let v = +(localStorage.getItem(CHAVE + "-v") || 1);
+    if (localStorage.getItem(CHAVE)) {
+      for (; v < versao; v++) for (const t of NOVOS[v + 1] || []) if (!termos.some(x => norm(x) === norm(t))) termos.push(t);
+      salvar();
+    }
+    try { localStorage.setItem(CHAVE + "-v", String(versao)); } catch (e) {}
+  }
+
   (async () => {
+    try {
+      const j = await (await fetch("regras.json", { cache: "no-cache" })).json();
+      usarRegras(j);
+      if (!localStorage.getItem(CHAVE)) termos = j.termos_padrao.slice();
+      TERMOS_PADRAO = j.termos_padrao.slice();
+      migrarTermos(j.versao || 1);
+    } catch (e) { /* sem regras: filtra só pelos termos */ }
     chips();
     mostrarColeta();
     try {
