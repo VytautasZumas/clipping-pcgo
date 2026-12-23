@@ -20,6 +20,7 @@ VERBAS = re.compile(R["verbas"])
 TEMAS = re.compile(R["temas_normas"])
 EXCLUIR = re.compile(R["excluir_normas"])
 CONTEXTO = re.compile(R["contexto_verbas"])
+EXCLUIR_SEMPRE = re.compile(R["excluir_sempre"])
 
 
 def classificar(a, termos=TERMOS):
@@ -29,9 +30,9 @@ def classificar(a, termos=TERMOS):
     if any(t in alvo for t in termos):
         return "norma" if e_norma else "termo"
     if e_norma:
-        if a.get("ia_pc") is not None:  # a IA já leu a norma e decidiu se vale para a PC
-            return "norma" if a["ia_pc"] else None
         cabeca = norm(a["tit"] + " " + a.get("txt", "")[:350])
+        if a.get("ia_pc") is not None:  # a IA já leu a norma e decidiu se vale para a PC
+            return "norma" if a["ia_pc"] and not EXCLUIR_SEMPRE.search(cabeca) else None
         if not EXCLUIR.search(cabeca) and (TEMAS.search(alvo) or (VERBAS.search(alvo) and CONTEXTO.search(alvo))):
             return "norma"
         return None

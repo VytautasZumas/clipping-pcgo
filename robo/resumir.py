@@ -172,6 +172,7 @@ def chamar(lote):
     return res
 
 
+TRIAGEM_V = 2  # suba este número quando mudar a instrução: as normas são reavaliadas
 INSTRUCAO_TRIAGEM = (
     "Você faz a triagem de normas estaduais (leis, leis complementares, emendas constitucionais e decretos) "
     "publicadas no Diário Oficial de Goiás para o clipping da Polícia Civil do Estado de Goiás. Para CADA norma, "
@@ -182,7 +183,9 @@ INSTRUCAO_TRIAGEM = (
     "geral ou outras regras que valem para todos os servidores do Estado; matéria penal ou processual penal; "
     "orçamento ou créditos da Segurança Pública ou da Polícia Civil. Responda false para normas que valem só para "
     "outra secretaria ou categoria (Educação, Saúde, Polícia Militar, Bombeiros, Polícia Penal), títulos de "
-    "cidadania, utilidade pública, denominações, desapropriações, tributos e programas sem relação com a Polícia Civil. "
+    "cidadania, utilidade pública, denominações, desapropriações, luto oficial, tributos, normas gerais de orçamento "
+    "ou finanças do Estado e programas sociais sem relação específica com a Polícia Civil. Se o texto estiver ilegível "
+    "ou não permitir saber do que trata, responda false. "
     "Responda apenas com JSON no formato {\"<id>\": {\"pc\": true ou false, \"motivo\": \"até 100 caracteres\"}}, "
     "usando como chave exatamente o número que aparece em 'id=' de cada norma."
 )
@@ -221,7 +224,7 @@ def triar_dia(caminho):
     """A IA decide quais normas (leis/decretos/emendas) valem também para a PC. Sem IA, vale a regra de palavras."""
     with open(caminho, encoding="utf-8") as f:
         dia = json.load(f)
-    pend = [a for a in dia["atos"] if a["cam"] and a["cam"][-1] in NORMAS and "ia_pc" not in a and not a.get("falhou")]
+    pend = [a for a in dia["atos"] if a["cam"] and a["cam"][-1] in NORMAS and a.get("ia_v") != TRIAGEM_V and not a.get("falhou")]
     feitos = 0
     for i in range(0, len(pend), LOTE):
         if tempo_esgotado():
@@ -237,6 +240,7 @@ def triar_dia(caminho):
             r = res.get(str(a["id"]))
             if r:
                 a["ia_pc"], a["ia_motivo"] = r
+                a["ia_v"] = TRIAGEM_V
                 feitos += 1
         if feitos:
             gravar(caminho, dia)

@@ -50,7 +50,7 @@ function assunto(a) {
 let RG = null;
 function usarRegras(j) {
   RG = { normas: new Set(j.normas), verbas: new RegExp(j.verbas), temas: new RegExp(j.temas_normas),
-         excluir: new RegExp(j.excluir_normas), contexto: new RegExp(j.contexto_verbas) };
+         excluir: new RegExp(j.excluir_normas), contexto: new RegExp(j.contexto_verbas), excluirSempre: new RegExp(j.excluir_sempre) };
 }
 const TIPO_NORMA = { "Leis Ordinárias": "Lei", "Leis Complementares": "Lei Complementar", "Emendas Constitucionais": "Emenda Constitucional", "Decretos Numerados": "Decreto" };
 
@@ -69,7 +69,7 @@ function filtrar(dia, termos) {
       const mv = alvo.match(RG.verbas);
       if (eNorma) {
         const cabeca = norm((a.tit + " " + (a.txt || "").slice(0, 350)).replace(/\s+/g, " "));
-        leg = achados.length > 0 || (typeof a.ia_pc === "boolean" ? a.ia_pc  // a IA já decidiu se vale para a PC
+        leg = achados.length > 0 || (typeof a.ia_pc === "boolean" ? a.ia_pc && !RG.excluirSempre.test(cabeca)  // a IA já decidiu se vale para a PC
           : !RG.excluir.test(cabeca) && (RG.temas.test(alvo) || (!!mv && RG.contexto.test(alvo))));
       } else if (!achados.length && mv && RG.contexto.test(alvo)) verba = mv[0];
     }
