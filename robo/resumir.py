@@ -26,7 +26,7 @@ MAX_CHARS = 5000   # texto de cada ato enviado ao modelo
 
 # Mesmas regras da página (docs/regras.json): termos, legislação estadual e verbas.
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from regras import classificar  # noqa: E402
+from regras import NORMAS, classificar  # noqa: E402
 
 INSTRUCAO = (
     "Você recebe atos publicados no Diário Oficial do Estado de Goiás. Para CADA ato, escreva um resumo "
@@ -172,6 +172,78 @@ def chamar(lote):
     return res
 
 
+INSTRUCAO_TRIAGEM = (
+    "Você faz a triagem de normas estaduais (leis, leis complementares, emendas constitucionais e decretos) "
+    "publicadas no Diário Oficial de Goiás para o clipping da Polícia Civil do Estado de Goiás. Para CADA norma, "
+    "responda se ela vale também para a Polícia Civil ou para os seus servidores (delegados, agentes, escrivães, "
+    "papiloscopistas), de forma direta ou indireta. Responda true, por exemplo, para: segurança pública; carreira, "
+    "remuneração, verbas, gratificações, auxílios ou indenizações que alcancem policiais civis; previdência e "
+    "aposentadoria dos servidores; Ipasgo (plano de saúde dos servidores do Estado); estatuto, data-base, revisão "
+    "geral ou outras regras que valem para todos os servidores do Estado; matéria penal ou processual penal; "
+    "orçamento ou créditos da Segurança Pública ou da Polícia Civil. Responda false para normas que valem só para "
+    "outra secretaria ou categoria (Educação, Saúde, Polícia Militar, Bombeiros, Polícia Penal), títulos de "
+    "cidadania, utilidade pública, denominações, desapropriações, tributos e programas sem relação com a Polícia Civil. "
+    "Responda apenas com JSON no formato {\"<id>\": {\"pc\": true ou false, \"motivo\": \"até 100 caracteres\"}}, "
+    "usando como chave exatamente o número que aparece em 'id=' de cada norma."
+)
+
+
+def ler_triagem(bruto):
+    """Aceita {id: {pc, motivo}}, {id: true}, lista de objetos ou um invólucro; devolve {id: (bool, motivo)}."""
+    if isinstance(bruto, dict) and len(bruto) == 1 and not re.search(r"\d", next(iter(bruto))) \
+            and isinstance(next(iter(bruto.values())), (list, dict)):
+        bruto = next(iter(bruto.values()))
+    itens = []
+    if isinstance(bruto, list):
+        itens = [(o.get("id") or o.get("ato"), o) for o in bruto if isinstance(o, dict)]
+    elif isinstance(bruto, dict):
+        itens = list(bruto.items())
+    saida = {}
+    for k, v in itens:
+        if k is None:
+            continue
+        pc, motivo = None, ""
+        if isinstance(v, bool):
+            pc = v
+        elif isinstance(v, dict):
+            pc = v.get("pc", v.get("vale_pc", v.get("relevante")))
+            motivo = v.get("motivo") or v.get("justificativa") or ""
+        elif isinstance(v, str) and v.strip().lower() in ("true", "false", "sim", "nao", "não"):
+            pc = v.strip().lower() in ("true", "sim")
+        if isinstance(pc, str):
+            pc = pc.strip().lower() in ("true", "sim")
+        if isinstance(pc, bool):
+            saida[re.sub(r"\D", "", str(k))] = (pc, str(motivo)[:160])
+    return saida
+
+
+def triar_dia(caminho):
+    """A IA decide quais normas (leis/decretos/emendas) valem também para a PC. Sem IA, vale a regra de palavras."""
+    with open(caminho, encoding="utf-8") as f:
+        dia = json.load(f)
+    pend = [a for a in dia["atos"] if a["cam"] and a["cam"][-1] in NORMAS and "ia_pc" not in a and not a.get("falhou")]
+    feitos = 0
+    for i in range(0, len(pend), LOTE):
+        if tempo_esgotado():
+            break
+        lote = pend[i:i + LOTE]
+        partes = [f"### NORMA id={a['id']}\n{a['tit']}\n{a['txt'][:3500]}" for a in lote]
+        try:
+            res = ler_triagem(gemini(INSTRUCAO_TRIAGEM, "\n\n".join(partes)))
+        except Exception as e:
+            print("  falha na triagem:", str(e)[:200])
+            break
+        for a in lote:
+            r = res.get(str(a["id"]))
+            if r:
+                a["ia_pc"], a["ia_motivo"] = r
+                feitos += 1
+        if feitos:
+            gravar(caminho, dia)
+        time.sleep(4)
+    return feitos
+
+
 def gravar(caminho, dia):
     tmp = caminho + ".tmp"
     with open(tmp, "w", encoding="utf-8") as f:
@@ -251,6 +323,9 @@ def main(argv):
     for n, f in enumerate(arquivos):
         caminho = os.path.join(DADOS, f)
         try:
+            t = triar_dia(caminho)
+            if t:
+                print(f[:10], f"{t} norma(s) avaliada(s) pela IA (vale para a PC?)")
             feitos, pend = resumir_dia(caminho)
             if feitos:
                 print(f[:10], f"{feitos} resumo(s) gerado(s) com {MODELO_USADO[0]}")

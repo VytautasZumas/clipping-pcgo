@@ -1,6 +1,6 @@
 {
-  "_leia": "Regras do clipping, usadas pela página (app.js) e pelo robô da IA (resumir.py). Expressões aplicadas ao texto sem acentos, em minúsculas. Leis/decretos/emendas entram se citam os termos, ou se tratam de segurança pública ou de regras gerais dos servidores do Estado (sem ser de outra secretaria). Verbas só entram junto com menção à Polícia Civil.",
-  "versao": 3,
+  "_leia": "Regras do clipping, usadas pela página (app.js) e pelo robô da IA (resumir.py). Expressões aplicadas ao texto sem acentos, em minúsculas. Leis/decretos/emendas entram se citam os termos, ou se tratam de segurança pública ou de regras gerais dos servidores do Estado (sem ser de outra secretaria). Verbas só entram junto com menção à Polícia Civil. Quando o robô já tem a avaliação da IA (campo ia_pc no ato), ela decide; esta regra de palavras é a reserva.",
+  "versao": 4,
   "termos_padrao": [
     "Polícia Civil",
     "Policial Civil",
@@ -50,7 +50,7 @@
     "Decretos Numerados"
   ],
   "verbas": "\\bac ?[1-5]\\b|ajuda de custo|lei n?[o.º]? ?15\\.949|servico extraordinario|auxilio[- ]alimentacao|adicional noturno|insalubridade|periculosidade|gratificac|\\bbonus\\b|produtividade|\\bdiarias\\b|\\bsubsidio|data[- ]base|revisao geral anual|abono de permanencia|licenca[- ]premio|ipasgo",
-  "temas_normas": "seguranca publica|servidores? publicos? (civis )?do (poder executivo|estado)|estatuto dos servidores|regime proprio de previdencia|goiasprev|revisao geral anual",
-  "excluir_normas": "titulo de cidadania|utilidade publica|denominacao|denomina o |patrimonio cultural|desapropria|interesse social|luto oficial|medalha|secretaria de estado d[aoe] (?!seguranca)|\\bseduc\\b|\\bsaude\\b|educacao|obras? publicas?|engenharia|militar(es)? do estado|policia militar|corpo de bombeiros",
+  "temas_normas": "seguranca publica|servidores? publicos? (civis )?do (poder executivo|estado)|estatuto dos servidores|regime proprio de previdencia|goiasprev|revisao geral anual|ipasgo",
+  "excluir_normas": "titulo de cidadania|utilidade publica|denominacao|denomina o |patrimonio cultural|desapropria|interesse social|luto oficial|medalha|secretaria de estado d[aoe] (?!seguranca)|\\bseduc\\b|educacao|obras? publicas?|engenharia|policia militar|corpo de bombeiros",
   "contexto_verbas": "policia civil|policial civil|policiais civis|pcgo|pc/go|delegacia[- ]geral|dgpc|delegad[oa]s? de policia|agentes? de policia|escriva(o|es) de policia|papiloscopista|policia judiciaria"
 }

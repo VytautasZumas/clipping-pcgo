@@ -69,7 +69,8 @@ function filtrar(dia, termos) {
       const mv = alvo.match(RG.verbas);
       if (eNorma) {
         const cabeca = norm((a.tit + " " + (a.txt || "").slice(0, 350)).replace(/\s+/g, " "));
-        leg = achados.length > 0 || (!RG.excluir.test(cabeca) && (RG.temas.test(alvo) || (!!mv && RG.contexto.test(alvo))));
+        leg = achados.length > 0 || (typeof a.ia_pc === "boolean" ? a.ia_pc  // a IA já decidiu se vale para a PC
+          : !RG.excluir.test(cabeca) && (RG.temas.test(alvo) || (!!mv && RG.contexto.test(alvo))));
       } else if (!achados.length && mv && RG.contexto.test(alvo)) verba = mv[0];
     }
     if (!achados.length && !leg && !verba) continue;
