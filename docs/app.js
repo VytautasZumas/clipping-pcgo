@@ -55,7 +55,7 @@ function usarRegras(j) {
 const TIPO_NORMA = { "Leis Ordinárias": "Lei", "Leis Complementares": "Lei Complementar", "Emendas Constitucionais": "Emenda Constitucional", "Decretos Numerados": "Decreto" };
 
 /* Filtra os atos do dia. Entra: o que bate nos termos; leis/decretos/emendas de interesse
-   (vão para "Legislação estadual", campo leg); e atos com verbas dos servidores que citam a PC ou a SSP. */
+   (vão para "Legislação estadual", campo leg); e atos com verbas dos servidores que citam a PC. */
 function filtrar(dia, termos) {
   const tn = termos.map(norm).filter(Boolean);
   const res = [];
@@ -69,7 +69,7 @@ function filtrar(dia, termos) {
       const mv = alvo.match(RG.verbas);
       if (eNorma) {
         const cabeca = norm((a.tit + " " + (a.txt || "").slice(0, 350)).replace(/\s+/g, " "));
-        leg = achados.length > 0 || (!RG.excluir.test(cabeca) && (!!mv || RG.temas.test(alvo)));
+        leg = achados.length > 0 || (!RG.excluir.test(cabeca) && (RG.temas.test(alvo) || (!!mv && RG.contexto.test(alvo))));
       } else if (!achados.length && mv && RG.contexto.test(alvo)) verba = mv[0];
     }
     if (!achados.length && !leg && !verba) continue;

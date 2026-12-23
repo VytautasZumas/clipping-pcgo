@@ -23,14 +23,14 @@ CONTEXTO = re.compile(R["contexto_verbas"])
 
 
 def classificar(a, termos=TERMOS):
-    """None = fora; "termo" = bate nos termos; "norma" = legislação estadual; "verba" = verba + PC/SSP."""
+    """None = fora; "termo" = bate nos termos; "norma" = legislação estadual; "verba" = verba + menção à PC."""
     alvo = norm(" ".join(a["cam"]) + " " + a["tit"] + " " + a.get("txt", ""))
     e_norma = bool(a["cam"]) and a["cam"][-1] in NORMAS
     if any(t in alvo for t in termos):
         return "norma" if e_norma else "termo"
     if e_norma:
         cabeca = norm(a["tit"] + " " + a.get("txt", "")[:350])
-        if not EXCLUIR.search(cabeca) and (VERBAS.search(alvo) or TEMAS.search(alvo)):
+        if not EXCLUIR.search(cabeca) and (TEMAS.search(alvo) or (VERBAS.search(alvo) and CONTEXTO.search(alvo))):
             return "norma"
         return None
     if VERBAS.search(alvo) and CONTEXTO.search(alvo):
