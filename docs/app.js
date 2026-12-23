@@ -551,6 +551,10 @@ if (typeof document !== "undefined") {
     try {
       const j = await (await fetch("regras.json", { cache: "no-cache" })).json();
       usarRegras(j);
+      if (j.verbas_rotulos) {
+        $("chipsVerbas").innerHTML = j.verbas_rotulos.map(t => `<span class="chip fixo">${esc(t)}</span>`).join("");
+        $("auto").hidden = false;
+      }
       if (!localStorage.getItem(CHAVE)) termos = j.termos_padrao.slice();
       TERMOS_PADRAO = j.termos_padrao.slice();
       migrarTermos(j.versao || 1);

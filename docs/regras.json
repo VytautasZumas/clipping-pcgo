@@ -5,6 +5,7 @@
     "Delegado de Polícia", "Delegada de Polícia", "Delegados de Polícia",
     "Agente de Polícia", "Agentes de Polícia", "Escrivão de Polícia", "Escrivães de Polícia",
     "Papiloscopista", "Polícia Judiciária"],
+  "verbas_rotulos": ["AC1", "AC2", "AC3", "AC4", "AC5", "Ajuda de custo (Lei 15.949)", "Serviço extraordinário", "Auxílio-alimentação", "Adicional noturno", "Insalubridade", "Periculosidade", "Gratificação", "Bônus", "Produtividade", "Diárias", "Subsídio", "Data-base", "Revisão geral anual", "Abono de permanência", "Licença-prêmio", "Ipasgo"],
   "normas": ["Leis Ordinárias", "Leis Complementares", "Emendas Constitucionais", "Decretos Numerados"],
   "verbas": "\\bac ?[1-5]\\b|ajuda de custo|lei n?[o.º]? ?15\\.949|servico extraordinario|auxilio[- ]alimentacao|adicional noturno|insalubridade|periculosidade|gratificac|\\bbonus\\b|produtividade|\\bdiarias\\b|\\bsubsidio|data[- ]base|revisao geral anual|abono de permanencia|licenca[- ]premio|ipasgo",
   "temas_normas": "seguranca publica|\\bpolicia|\\bpoliciais?\\b|\\bpenal\\b|penitenciari|prisional|\\bcrimes?\\b|criminal|servidor(es)? publicos?|servidores? (civis|efetivos)|regime proprio de previdencia|goiasprev|estatuto dos servidores",

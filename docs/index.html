@@ -46,6 +46,8 @@ details.termos summary{cursor:pointer;font-weight:600;min-height:32px}
 .card.fora .olho{opacity:1}
 .tag.tag-fora{background:#5b616b;color:#fff}
 .ocultas{white-space:nowrap}
+.auto-tit{font-size:14px;margin:16px 0 4px}
+.chip.fixo{background:#eef0f3;color:#30363d;padding:4px 12px}
 .link-oc{border:0;background:none;color:var(--brand);font-weight:600;text-decoration:underline;cursor:pointer;padding:0;font-size:inherit}
 .tag{display:inline-block;background:var(--tag);color:var(--brand);border-radius:6px;padding:0 8px;margin-right:6px;font-weight:700}
 .ato{font-weight:700;font-size:17px;margin:4px 0 6px;line-height:1.3}
@@ -96,6 +98,11 @@ footer p{margin:6px 0}
       <button type="button" class="link" id="padrao">Restaurar padrão</button>
     </form>
     <p class="nota">A busca ignora acentos e maiúsculas. Os termos ficam salvos neste aparelho.</p>
+    <div id="auto" hidden>
+      <h3 class="auto-tit">Verbas dos servidores (entram sempre)</h3>
+      <div class="chips" id="chipsVerbas"></div>
+      <p class="nota">Leis, decretos e emendas entram quando citam uma dessas verbas. Nos demais atos, a publicação também precisa citar a Polícia Civil ou a Segurança Pública.</p>
+    </div>
   </details>
   <div class="resumo" id="resumo"></div>
   <div id="lista"></div>
@@ -105,6 +112,6 @@ footer p{margin:6px 0}
 </footer>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
-<script src="app.js?v=20261223a"></script>
+<script src="app.js?v=20261223b"></script>
 </body>
 </html>
